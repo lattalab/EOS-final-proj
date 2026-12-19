@@ -112,6 +112,7 @@ class Session:
 
 
 session = Session()
+player_slot = asyncio.Lock()
 
 
 @asynccontextmanager
@@ -151,9 +152,22 @@ def asset(file: str):
 
 @app.websocket("/play")
 async def socket_game(ws: WebSocket):
-    if urlsplit(ws.headers.get("origin", "")).netloc != ws.headers.get("host") or session.client:
+    if urlsplit(ws.headers.get("origin", "")).netloc != ws.headers.get("host"):
         await ws.close(code=1008)
         return
+    # A reload may reach us before the old sender observes the disconnect.
+    try:
+        await asyncio.wait_for(player_slot.acquire(), timeout=1)
+    except asyncio.TimeoutError:
+        await ws.close(code=1008)
+        return
+    try:
+        await play(ws)
+    finally:
+        player_slot.release()
+
+
+async def play(ws: WebSocket):
     await ws.accept()
     session.client = ws
     version = None
@@ -198,5 +212,6 @@ if __name__ == "__main__":
             listener.bind(("127.0.0.1", 8765))
         except OSError:
             listener.bind(("127.0.0.1", 0))
+        listener.listen()
         print(f"ER Command · http://127.0.0.1:{listener.getsockname()[1]}   Ctrl+C 離開", flush=True)
         uvicorn.Server(uvicorn.Config(app, ws_max_size=4096, access_log=False)).run(sockets=[listener])

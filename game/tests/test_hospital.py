@@ -1,10 +1,51 @@
+import json
+import subprocess
+import sys
 import unittest
 
-from game.adapter.hospital import Hospital, board
+from websockets.exceptions import InvalidStatus
+from websockets.sync.client import connect
+
+from game.adapter.hospital import ROOT, Hospital, board
 from game.core.engine import Engine
 
 
 class CoreIntegration(unittest.TestCase):
+    def test_single_player_reconnect(self):
+        server = subprocess.Popen(
+            [sys.executable, "-m", "game.app"], cwd=ROOT.parent, stdout=subprocess.PIPE, text=True
+        )
+        try:
+            addr = server.stdout.readline().split("http://")[1].split()[0]
+
+            def player():
+                return connect("ws://" + addr + "/play", origin="http://" + addr, proxy=None)
+
+            with player() as ws:
+                ws.send(json.dumps(dict(action="start", mode="exam", seed=43)))
+                for _ in range(10):
+                    msg = json.loads(ws.recv(timeout=5))
+                    if msg.get("mode") == "exam":
+                        break
+                self.assertEqual(msg.get("mode"), "exam")
+                with self.assertRaises(InvalidStatus) as denied, player():
+                    self.fail("Two simultaneous clients admitted")
+                self.assertEqual(denied.exception.response.status_code, 403)
+
+            # Reconnect immediately, before the previous sender's next frame.
+            previous = msg["t"]
+            for _ in range(6):
+                with player() as ws:
+                    self.assertIn("balance", json.loads(ws.recv(timeout=5)))
+                    state = json.loads(ws.recv(timeout=5))
+                    self.assertEqual(state["id"], msg["id"])
+                    self.assertGreater(state["t"], previous)
+                    previous = state["t"]
+        finally:
+            server.terminate()
+            server.wait(8)
+            server.stdout.close()
+
     def test_director_and_resource_ownership(self):
         for seed in [31, 43, 77, 103]:
             with self.subTest(seed=seed):
