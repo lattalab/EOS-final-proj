@@ -1,6 +1,6 @@
 // Procedural sound and score. No audio assets or network requests.
 let ctx, beat = 0;
-export function sound(settings) {
+export function sound(settings, awakened) {
   function play(freq, seconds = .22, group = 'fx', delay = 0, end = freq) {
     if (!ctx || document.hidden) return;
     const now = ctx.currentTime + delay,
@@ -25,6 +25,7 @@ export function sound(settings) {
     const note = [146.83, 220, 293.66, 329.63, 174.61, 261.63, 220, 196, 130.81, 196, 261.63, 329.63, 110,
       164.81, 220, 246.94
     ][beat++ % 16];
+    if (awakened()) play(note*2, .4, "music", .26);
     play(note, 1.5, 'music');
     if (beat % 4 === 1) play(note / 2, 2.4, 'music');
   }, 520);
@@ -35,6 +36,9 @@ export function sound(settings) {
       play(970, .75, 'hospital');
       play(740, 1, 'hospital', .14);
     } else if (kind === 'attack') play(390, .35, 'fx', 0, 52);
+    else if (kind === 'miss') play(190,.1,'fx',0,88);
+    else if (kind === 'assessed') play(530,.3,'hospital',0,830);
+    else if (kind === 'bonus') play(320,.8,'fx',0,1250);
     else if (kind === 'hit') play(115, .14);
     else if (kind === 'score' || kind === 'practice') play(660, .28, 'fx', 0, 990);
     else if (['sweep', 'empower', 'zone', 'blink', 'awaken'].includes(kind)) {
@@ -114,21 +118,34 @@ export function overlay(floor) {
       ring(g.pos, hover === 'sweep' ? b.sweep.range : b.attack.range * b.zone.attack.scale, '#eac3ff', true);
     } else if (settings.range) sector(g.pos, input.aim, range, b.attack.arc, '#bdabef');
     for (const [i, target] of Object.entries(g.targets)) {
-      const n = g.marks[i] || 0;
-      if (g.active[i]) text(target.pos, '◷ ' + Math.ceil(g.active[i][1] - g.t) + 's', '#ffb15a', 73);
-      else if (g.shields[i] > g.t) text(target.pos, '◇ ' + Math.ceil(g.shields[i] - g.t), '#88ffe8', 73);
-      else if (n) text(target.pos, target.level ? '◆ ' + n + '/' + target.limit : '◆ 待檢', '#ff9ede', 73);
-      else if (target.level) ring(target.pos, 2, '#d9b3ff');
+      const hp = Math.max(0,b.hp-(g.damage[i]||0));
+      const [x,y] = xy(target.pos);
+      c.fillStyle = '#211328ed';
+      c.fillRect(x-29,y-54,58,10);
+      c.fillStyle = g.active[i]?'#ff4c65':target.protected?'#aba3bf':'#70efc2';
+      c.fillRect(x-27,y-52,54*hp/b.hp,6);
+      c.fillStyle = '#211328';
+      for (let n=1;n<4;n++) c.fillRect(x-27+13.5*n,y-52,2,6);
+      if (g.active[i]) text(target.pos, 'SOS ' + Math.ceil(g.active[i][1] - g.t) + 's', '#ff778f', 61);
+      else if (g.shields[i] > g.t) text(target.pos, '◇ ' + Math.ceil(g.shields[i] - g.t), '#88ffe8', 61);
+      else if (g.damage[i]) text(target.pos, 'L'+target.level+' · '+hp, '#ffd6f3', 59);
     }
     for (const [, time, kind, pos, val] of g.effects) {
       const a = g.t - time;
-      if (!settings.effects && !['score', 'hit', 'practice'].includes(kind)) continue;
+      if (!settings.effects && !['score','hit','practice','protected','miss','bonus','assessed'].includes(kind)) continue;
       c.save();
       c.globalAlpha = Math.max(0, 1 - a);
-      if (kind === 'attack' && a >= val[2] && a < val[2] + val[3]) {
+      if (kind === 'attack') {
+        if (a < val[2] || a >= val[2]+val[3]) { c.restore(); continue; }
+        const angle = Math.atan2(val[0][1]-pos[1],1.6*(val[0][0]-pos[0]));
+        const width = b.attack.arc*Math.PI/180;
+        const end = angle-width/2+width*Math.min(1,(a-val[2])*2/val[3]);
+        c.beginPath();
+        c.arc(...xy(pos),val[1]*9,angle-width/2,end);
+        c.lineWidth=10; c.strokeStyle='#ffe3ff'; c.stroke();
         c.globalAlpha = a < val[2] ? .3 : Math.max(0, 1 - (a - val[2]) / val[3]);
         sector(pos, val[0], val[1], b.attack.arc, '#fff4bd');
-      } else if (kind === 'sweep') ring(pos, b.sweep.range * Math.min(1, a * 3), '#71ffed', true);
+      } else if (kind === 'sweep') ring(pos, b.sweep.range * Math.min(1, a * 3), '#d778ff', true);
       else if (kind === 'trail') {
         c.beginPath();
         c.moveTo(...xy(pos));
@@ -136,8 +153,24 @@ export function overlay(floor) {
         c.strokeStyle = '#85ffea';
         c.lineWidth = 7;
         c.stroke();
+      } else if (kind === 'miss' || kind === 'protected') {
+        if (settings.pop) text(pos,kind === 'miss'?'MISS':'PROTECTED · '+val,'#fff',78+40*a);
+      } else if (kind === 'assessed' || kind === 'bonus') {
+        const saved = kind === 'assessed';
+        c.globalAlpha=Math.max(0,1-a/1.5);
+        if(settings.pop) text(pos,saved?'救援成功':'靈魂收割',saved?'#77ffa5':'#eda2ff',130+75*a);
+        if(settings.effects) {
+          const [x,y]=xy(pos);
+          c.fillStyle=saved?'#69ffa5':'#d99cff';
+          for(let i=0;i<10;i++) {
+            c.beginPath();
+            c.arc(x+Math.cos(i*2.4)*a*43,y-40-a*85+Math.sin(i*2.4)*a*40,i===0?10:4,0,Math.PI*2);
+            c.fill();
+          }
+        }
       } else if (['score', 'hit', 'practice'].includes(kind)) {
-        if (settings.pop) text(pos, kind === 'score' ? '+' + val : kind === 'hit' ? '✧ ' + val : '挑戰！',
+        if (kind==='hit' && a<.2 && settings.effects) ring(pos,4,'#fff',true);
+        if (settings.pop) text(pos, kind === 'score' ? '+' + val : kind === 'hit' ? '−' + val : '危機！',
           '#ffda82', 95 + a * 60);
       } else ring(pos, 3 + 10 * a, '#ffe3ff', true);
       c.restore();

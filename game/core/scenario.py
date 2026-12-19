@@ -2,6 +2,8 @@
 
 import random
 
+from game.core.metrics import Metrics
+
 from game.adapter.hospital import Rejected, config, waiting
 
 S = config("scenarios")
@@ -30,6 +32,7 @@ class Director:
             "visits": 0,
         }
         self.plan = []
+        self.metrics = None
         self.phase = ""
         if chapter:
             hospital.present("prepare", chapter, "confirm")
@@ -43,8 +46,16 @@ class Director:
             hospital.call(
                 "RESOURCES", *(S[k] for k in ["nurses", "doctors", "er", "stations", "beds", "carts"])
             )
-            hospital.call("SIM", "start", seed, S["initial"], 8, 1)
-            hospital.refresh()
+            # The built-in initial batch makes every sixth arrival an ambulance.
+            # Keep the fixed ambulance schedule separate from ordinary intake.
+            hospital.call("SIM", "start", seed, 5, 8, 1)
+            for _ in range(S["initial"] - 5):
+                hospital.refresh("EXPERIMENT", "arrival", r.choice(S["levels"]), 0,
+                                 int(r.random() < S["bedProbability"]), r.randint(0, S["arrivalDelayMs"]))
+            for _ in range(S["warmup"]):
+                hospital.refresh("EXPERIMENT", "step", 4)
+            self.metrics = Metrics(hospital.state)
+            self.stats["peak"] = hospital.state["resource_load"]["score"]
             phases = S["phases"]
             for i, (start, label, interval) in enumerate(phases):
                 if start:
@@ -52,6 +63,8 @@ class Director:
                 else:
                     self.phase = label
                 end = phases[i + 1][0] if i + 1 < len(phases) else config("balance")["round"]
+                if not interval:
+                    continue
                 for t in range(start or interval, end, interval):
                     self.plan.append(
                         (
@@ -99,6 +112,7 @@ class Director:
             )
         elif kind == "arrival":
             h.refresh("EXPERIMENT", "arrival", *value)
+            return True
         elif kind == "ambulance":
             h.call("SIM", "event", "ambulance")
             self.stats[kind] += 1
@@ -128,6 +142,39 @@ class Director:
             game.note(kind, f"候診區按鈴 #{task['id']}")
         return True
 
+    def activate(self, game, count):
+        h = self.h
+        successful = 0
+        if game.power == "summon":
+            before = {p["id"] for p in h.state["patients"]}
+            try:
+                self.event("ambulance", None, game)
+            except Rejected as exc:
+                game.note("error", f"召喚未成立 · {exc}")
+                return 0
+            h.refresh()
+            for p in h.state["patients"]:
+                if p["id"] not in before and p["ambulance"]:
+                    self.metrics.summoned[p["id"]] = p["status"]
+                    game.note("summon", p["code"] + " · 命運召喚到院")
+                    successful += 1
+        elif game.power == "disturb":
+            for i, target in game.targets.items():
+                if (target["protected"] or i in game.active or game.shields.get(i, 0) > game.t):
+                    continue
+                task = h.challenge(i)
+                if task is not None and task not in self.metrics.sos:
+                    self.metrics.sos.add(task)
+                    game.note("bell", f"{target['code']} · 權能 SOS #{task}")
+                    successful += 1
+                if successful >= count:
+                    break
+            if successful:
+                h.refresh()
+        game.sync(h.state)
+        self.version += 1
+        return successful
+
     def step(self, game):
         self.tick += 1
         t = self.tick / 4
@@ -140,7 +187,7 @@ class Director:
             _, kind, value = self.plan.pop(0)
             try:
                 ok = self.event(kind, value, game)
-                changed |= ok
+                changed = ok and kind in ("ambulance", "ward", "bell") or changed
             except Rejected as exc:
                 ok = False
                 game.note("error", f"{kind} 未觸發 · {exc}")
@@ -161,12 +208,21 @@ class Director:
             if kind in WATCH and not (kind == "ambulance" and "救護車抵達" in e["message"]):
                 game.note(kind, e["message"])
         load = s["resource_load"]
+        if self.metrics:
+            if self.tick < 720:
+                self.metrics.sample(s)
+            a,b,c = self.metrics.baseline
+        else:
+            a=b=c=0
+        if getattr(self,"last_light",None) != load["state"]:
+            self.last_light = load["state"]
+            game.note("load", "醫院燈號 · " + {"RED":"紅","GREEN":"綠","YELLOW":"黃"}[self.last_light])
         stats.update(
             peak=max(stats["peak"], load["score"]),
             light=max(stats["light"], load["state"], key=LEVELS.index),
-            preempt=s["statistics"]["preempted"],
-            resume=s["performance"]["resumed"],
+            preempt=s["statistics"]["preempted"] - a,
+            resume=s["performance"]["resumed"] - b,
             arrivals=s["simulation"]["spawned"],
-            visits=s["performance"]["visits_done"],
+            visits=s["performance"]["visits_done"] - c,
         )
         return s

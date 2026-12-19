@@ -18,6 +18,10 @@ import {
   sound
 } from './effects.js';
 
+import {art, replacements, narrator} from './art.js';
+import {performancePage, hospitalPage} from './report.js';
+$('#portrait').innerHTML = art('king','戴著歪皇冠、懶洋洋地靠在桌上的死神大王') + '<strong>✦　死神大王　✦</strong><small>THE GRIM REAPER KING</small>';
+if (replacements.intern) document.documentElement.style.setProperty('--intern', 'url(' + replacements.intern + ')');
 const storage = 'reaper.v1.';
 
 function read(key, fallback) {
@@ -37,6 +41,9 @@ function save(key, value) {
 }
 const initial = {
   master: 60,
+  voice: 70,
+  mute: false,
+  smooth: true,
   music: 22,
   fx: 70,
   hospital: 55,
@@ -65,7 +72,7 @@ const panel = $('#panel'),
   floor = $('#floor'),
   renderer = createFloor(),
   draw = overlay(floor),
-  audio = sound(() => prefs);
+  audio = sound(() => prefs, () => g?.phantom);
 // Static fixtures follow the original dashboard's slot classes.
 for (let i = 0; i < 10; i++) {
   const suffix = String(i + 1).padStart(2, '0');
@@ -89,6 +96,8 @@ const lights = {
   YELLOW: '正常負載',
   RED: '高負載'
 };
+const narratorUI = narrator(() => prefs);
+let dialogue, power = "disturb", endTimer, lastLine = "";
 const symbols = {
   attack: '☾',
   sweep: '✧',
@@ -142,6 +151,8 @@ function select(code) {
 function open(title, html, type = 'other') {
   input.clear();
   page = type;
+  panel.dataset.page = type;
+  narratorUI.stop();
   if (g && !g.ended) send('pause', null, true);
   panel.innerHTML = `<small>ER　COMMAND　 /　 冥界考核局</small><h2>${title}</h2>${html}`;
   if (!panel.open) panel.showModal();
@@ -150,14 +161,16 @@ function open(title, html, type = 'other') {
 function back() {
   if (g?.ended) return;
   input.clear();
+  narratorUI.stop();
   panel.close();
   page = '';
   if (g) send('pause', null, false);
 }
 
-function start(mode, chapter = 0, seed = null) {
+function start(mode, chapter = 0, chosen = power) {
   if (!connected || pending) return;
   input.clear();
+  narratorUI.stop();
   panel.close();
   page = '';
   pending = true;
@@ -165,12 +178,13 @@ function start(mode, chapter = 0, seed = null) {
     action: 'start',
     mode,
     chapter,
-    seed
+    power: chosen
   }));
 }
 
 function leave() {
   input.clear();
+  narratorUI.stop();
   panel.close();
   auto = false;
   page = '';
@@ -203,13 +217,14 @@ function settings() {
     ['音效', [
       ['master', '主音量'],
       ['music', '背景音樂'],
+      ['voice','大王語音'], ['mute','靜音語音'],
       ['fx', '攻擊與技能'],
       ['hospital', '醫院事件']
     ]],
     ['畫面', [
       ['effects', '技能特效'],
       ['shake', '畫面震動'],
-      ['pop', '浮動印記與分數'],
+      ['pop', '浮動傷害與分數'], ['smooth','流暢特效（30 FPS）'],
       ['scale', 'HUD 比例'],
       ['fps', '顯示 FPS']
     ]],
@@ -256,18 +271,29 @@ function bind(action) {
   };
 }
 
-function report(s) {
-  const t = s.stats;
-  return `<div class="summary"><b>${s.rank.join(' · ')}</b><strong>${s.score} 分</strong></div>
-    <p>最高紀錄 ${best()}　${s.record?'✦ 新紀錄':''}　 Seed ${s.seed}</p>
-    <table><tr><th>原分級</th><th>挑戰數</th><th>基礎</th><th>額外</th></tr>${b.levels.map((_,i)=>{
-      const a=Object.values(s.points).filter(p=>p.level===i+1);
-      return `<tr><td>L${i+1}</td><td>${a.length}</td><td>${a.reduce((n,p)=>n+p.base,0)}</td><td>${a.reduce((n,p)=>n+p.bonus,0)}</td></tr>`;
-    }).join('')}</table>
-    <p>挑戰達成 ${s.outcomes.filter(a=>a[2]==='bonus').length} · 及時評估 ${s.outcomes.filter(a=>a[2]==='assessed').length}</p>
-    <p>${actions.map(a=>names[a]+' × '+s.used[a]).join('　')}</p>
-    <h3>醫院統計</h3><p>到院 ${t.arrivals} · 看診完成 ${t.visits} · 救護車 ${t.ambulance} · 按鈴 ${t.bell} · 留觀事件 ${t.ward}<br>
-    搶占 ${t.preempt} · 恢復 ${t.resume} · Aging ${t.aging} · 最高負載 ${lights[t.light]} / ${t.peak.toFixed(1)}%</p>`;
+let reportEntry;
+function report(entry, hospital = false) {
+  reportEntry = entry;
+  const history = !g?.ended;
+  const nav = button('performance','死神表現', hospital?'':'prime') + button('hospital','醫院表現',hospital?'prime':'');
+  const controls = history ? button('history','返回歷史成績') : button('begin','再考一次','prime') + button('home','返回主選單');
+  const content = hospital ? hospitalPage(entry, lights) : performancePage(entry, b, best(), dialogue);
+  open(history?'成績明細':'考核結算', '<nav>'+nav+'</nav>'+content+'<nav>'+controls+'</nav>',history?'record':'summary');
+  if (!hospital && !history) narratorUI.speak(dialogue.rank[entry.rank[0]]);
+}
+
+function finish() {
+  input.clear();
+  panel.close();
+  page = 'ending';
+  const el = $('#finale');
+  el.hidden = false;
+  el.innerHTML = art('laughing')+'<h2>考核結束</h2><p>'+dialogue.finish+'</p>';
+  narratorUI.speak(dialogue.finish);
+  endTimer = setTimeout(() => {
+    el.hidden = true;
+    if (g?.ended) summary();
+  },5000);
 }
 
 function summary() {
@@ -278,8 +304,7 @@ function summary() {
     points,
     outcomes,
     used,
-    stats,
-    seed
+    stats, hits, triggers, successes, power: chosen
   } = g;
   let entry = records.find(r => r.id === id);
   if (!entry) {
@@ -290,8 +315,7 @@ function summary() {
       points,
       outcomes,
       used,
-      stats,
-      seed,
+      stats, hits, triggers, successes, power: chosen,
       record: score > best() || !records.length,
       date: new Date().toLocaleString('zh-TW')
     };
@@ -299,12 +323,12 @@ function summary() {
     save('records', records);
     save('best', best());
   }
-  open('考核結算', report(entry) + button('begin', '再考一次', 'prime') + button('home', '返回主選單'), 'summary');
+  report(entry);
 }
 
 function history() {
   open('歷史成績', `<p>個人最佳　${best()} 分</p>` + (records.length ? records.map((s, i) =>
-      button('record-' + i, `${s.date}　${s.rank[0]}　${s.score} 分　#${s.seed}`, 'row')).join('') :
+      button('record-' + i, `${s.date}　${s.rank[0]}　${s.score} 分`, 'row')).join('') :
     '<p>尚未完成考核。</p>') + button('back', '返回'));
 }
 
@@ -313,11 +337,20 @@ function chapters() {
     button('playAll', '自動播放', 'prime') + button('back', '返回'));
 }
 
+function quote(text, face = 'laughing') {
+  return '<div class="quote">'+art(face,'死神大王')+'<div><small>死神大王</small><p>'+text+'</p></div>'+button('voice','重聽')+'</div>';
+}
+
 function exam() {
-  open('初級死神，準備好了嗎？', `<p>「我只給你三分鐘。標記候診的靈魂，趁醫院忙碌時發起挑戰。最後三十秒，我會解開你的枷鎖。」</p>
-    <p>${help()}<br>${actions.slice(1).map(a=>key(a)+' '+names[a]).join('　')}</p>
-    <label>固定 Seed（留白隨機）<input id="seed" type="number" min="1" max="2147483647"></label>
-    ${button('begin','開始 180 秒考核','prime')}${button('tutorial','先看教學')}${button('back','返回')}`);
+  open('實習生考核　·　180 秒', quote(dialogue.opening) +
+    '<div class="phases"><b>0 – 150 秒　走廊追擊</b><b>最後 30 秒　幻影覺醒</b></div>' +
+    '<p class="keys">'+actions.map(a => '<kbd>'+key(a)+'</kbd> '+names[a]).join('　')+'</p><p>'+help()+'</p>' +
+    '<h3>選擇一項冥界權能　<small>自動發動 · 不消耗 EP</small></h3><div class="powers">' +
+    Object.entries(b.powers).map(([id,spec])=>`<button data-do="power-${id}" ${spec.enabled?'':'disabled'} aria-pressed="${power===id}">
+    ${art(id)}<b>${spec.label}</b><small>${spec.enabled?'每 '+spec.interval+' 秒':'尚未支援'}</small>
+    ${({disturb:'最多 3 次合法 SOS',summon:'額外召喚 1 輛救護車',curse:'診間進度減速'})[id]}</button>`).join('')+
+    '</div><nav>'+button('begin','開始 180 秒考核','prime')+button('tutorial','先看教學')+button('back','返回')+'</nav>', 'exam');
+  narratorUI.speak(dialogue.opening);
 }
 const handlers = {
   exam,
@@ -327,10 +360,10 @@ const handlers = {
   menu,
   home: leave,
   overview: () => select(''),
-  begin: () => {
-    const field = $('#seed');
-    if (!field || field.reportValidity()) start('exam', 0, field?.value ? Number(field.value) : null);
-  },
+  begin: () => start('exam'),
+  voice: () => narratorUI.speak(),
+  performance: () => report(reportEntry),
+  hospital: () => report(reportEntry,true),
   training: () => open('冥界訓練場', '<p>假人可以反覆練習，不計入正式成績。</p>' + button('tutorial', '引導式教學', 'prime') + button(
     'practice', '自由訓練') + button('back', '返回')),
   tutorial: () => start('tutorial'),
@@ -378,7 +411,14 @@ document.addEventListener('click', e => {
   const action = target.dataset.do || '';
   const [op, arg] = action.split('-');
   if (op === 'bind') bind(arg);
-  else if (op === 'record') open('成績明細', report(records[arg]) + button('history', '返回歷史成績'));
+  else if (op === 'record') report(records[arg]);
+  else if (op === 'power' && b.powers[arg]?.enabled) {
+    power = arg;
+    for (const el of panel.querySelectorAll('.powers button')) el.setAttribute('aria-pressed', String(el === target));
+    panel.querySelector('.quote p').textContent = dialogue.powers[power];
+    narratorUI.speak(dialogue.powers[power]);
+  }
+  else if (op === 'lab') start('lab',0,arg);
   else if (op === 'chapter') start('story', Number(arg));
   else if (op === 'skill') {
     input.use(arg);
@@ -394,6 +434,7 @@ document.addEventListener('input', e => {
   const value = el.type === 'checkbox' ? el.checked : Number(el.value);
   if (k) {
     prefs[k] = value;
+    if (k === 'mute' || k === 'voice') narratorUI.stop();
     apply();
     if (el.type === 'range') el.nextElementSibling.textContent = value + '%';
   }
@@ -409,15 +450,15 @@ panel.addEventListener('cancel', e => {
 function lesson() {
   const prompts = [
     '在主走廊按右鍵，走向左邊的假人。',
-    `游標瞄準假人，按 ${key('attack')} 揮刀。長按可在冷卻後連擊。`,
-    `普通命中附加印記。再按 ${key('attack')} 命中同一假人，集滿兩層觸發挑戰。`,
-    `按 ${key('sweep')}，向周圍釋放一層印記。`,
-    `按 ${key('empower')}。下一次有效普攻多一層印記，八秒內有效。`,
-    `游標移向走廊遠端，按 ${key('blink')} 閃現${prefs.normal?'，再按左鍵確認':''}。短暫加速會逐漸消退。`,
-    `按 ${key('zone')} 開啟領域，攻速與範圍提升，試試長按 ${key('attack')}。`,
+    `游標瞄準假人，按 ${key('attack')} 揮刀。出刀鎖定方向，長按逐刀重新瞄準。`,
+    `假人有 100 HP。再按 ${key('attack')} 命中同一 L2 假人，累積 100 傷害觸發危機。`,
+    `按 ${key('sweep')}，360° 環斬，基礎傷害 30。`,
+    `按 ${key('empower')}。下一次有效普攻傷害加倍，八秒內有效。`,
+    `游標移向走廊遠端，按 ${key('blink')} 閃現${prefs.normal?'，再按左鍵確認':''}。可穿牆，落地立即移動，短暫加速逐漸消退。`,
+    `按 ${key('zone')} 開啟領域，普攻加倍，疊加祝福可達三倍，攻速與範圍提升，試試長按 ${key('attack')}。`,
     '技能消耗 EP，每秒恢復 3。下方按鈕的遮罩顯示冷卻秒數。' + button('lesson-energy', '了解 EP 與 CD'),
     '最後 30 秒能穿牆移動及閃現。' + button('lesson-phantom', '體驗幻影覺醒'),
-    '正式考核限時三分鐘。達標先得基礎分，15 秒內未完成評估再得額外分。每人各一次。' + button('lesson-finish', '完成，進入自由訓練')
+    '三分鐘內權能自動觸發。危機先計分，15 秒內獲救回滿 HP 並保護 10 秒，逾時收割。每人各計一次。' + button('lesson-finish', '完成，進入自由訓練')
   ];
   return `<small>引導教學　${g.step+1} / 10</small><p>${prompts[g.step]}</p>` + button('skip', '跳過教學');
 }
@@ -426,12 +467,12 @@ function tools() {
   const t = g.tools;
   const toggle = (k, n) => `<label>${n}<input type="checkbox" data-tool="${k}" ${t[k]?'checked':''}></label>`;
   const select = (k, n, min) =>
-    `<label>${n}<select data-tool="${k}">${[1,2,3,4,5].filter(v=>v>=min).map(v=>`<option ${t[k]===v?'selected':''}>${v}</option>`).join('')}</select></label>`;
+    `<label>${n}<select data-tool="${k}">${[0,1,2,3,4,5].filter(v=>v>=min).map(v=>`<option ${t[k]===v?'selected':''}>${v}</option>`).join('')}</select></label>`;
   return '<small>自由訓練　 /　 ∞</small>' + toggle('infinite', '無限 EP') + toggle('instant', '無技能 CD') +
-    toggle('unlimited', '不限領域次數') + toggle('phantom', '幻影覺醒') + select('count', '假人數量', 1) + select('threshold',
-      '印記門檻', 2) +
-    button('tool-resetEP', '補滿 EP') + button('tool-resetCD', '重置 CD') + button('tool-resetMarks', '清除印記') + button(
-      'tool-defaults', '恢復預設');
+    toggle('unlimited', '不限領域次數') + toggle('phantom', '幻影覺醒') + select('count', '假人數量', 1) + select('level', '假人等級', 0) +
+    button('tool-resetEP', '補滿 EP') + button('tool-resetCD', '重置 CD') + button('tool-resetMarks', '重置 HP') + button(
+      'tool-defaults', '恢復預設') + '<p>權能實測 · 另開獨立醫院，三分鐘後回到假人訓練</p>' +
+    button('lab-disturb','冥界騷動') + button('lab-summon','命運召喚');
 }
 
 function sidebar() {
@@ -450,11 +491,11 @@ function sidebar() {
       `<select aria-label="簡報速度" id="speed">${[1,2,4].map(n=>`<option value="${n}" ${board.simulation.speed===n?'selected':''}>${n}×</option>`).join('')}</select>` +
       button('home', '跳過簡報') + button('exit', '退出');
   } else {
-    $('#context').innerHTML = g.mode === 'tutorial' ? lesson() : g.mode === 'practice' ? tools() : '';
+    $('#context').innerHTML = g.mode === 'tutorial' ? lesson() : g.mode === 'practice' ? tools() : g.mode==='lab'?button('practice','返回假人訓練'):'';
     $('#abilities').innerHTML = actions.map(a => {
       const s = b[a];
       return `<button class="skill" data-do="skill-${a}" title="${names[a]} · CD ${s.cd}s"><kbd>${key(a)}</kbd>
-        <i>${symbols[a]}</i><span>${names[a]}</span><small></small><b></b></button>`;
+        <i>${a==='attack'?symbols[a]:art(a,names[a])}</i><span>${names[a]}</span><small></small><b></b></button>`;
     }).join('');
     for (const el of $('#abilities').children) {
       el.onmouseenter = () => hover = el.dataset.do.slice(6);
@@ -463,12 +504,25 @@ function sidebar() {
   }
 }
 
+const fragments = new WeakMap();
+function html(selector, value) {
+  const el = $(selector);
+  if (fragments.get(el) !== value) {
+    fragments.set(el, value);
+    el.innerHTML = value;
+  }
+}
+
 function hud() {
   const remaining = Math.ceil(b.round - g.t);
-  $('#score').innerHTML = g.chapter ? `<b>大王的簡報</b>　0${g.chapter} / 08` :
-    `<b>${g.score.toString().padStart(4,'0')}</b>　${g.rank.join(' · ')}`;
-  $('#time').innerHTML =
-    `<b>${g.mode==='exam'?clock(remaining):g.chapter?clock(g.t):'∞'}</b> ${g.phantom?'幻影覺醒':g.phase||'冥界訓練場'}`;
+  const passive = b.powers[g.power];
+  const next = Math.ceil(g.powerAt-g.t);
+  const caption = g.powerAt>=b.round?'本局已發動 '+g.triggers+' 次':next+'s';
+  html('#power',passive?`<div class="power ${next<=3?'ready':''}">${art(g.power)} <span>${passive.label}<br><small>${g.t<g.powerAt-passive.interval+2&&g.triggers?'已發動 · ':''}${caption}</small></span></div>`:'');
+  html('#score', g.chapter ? `<b>大王的簡報</b>　0${g.chapter} / 08` :
+    `<b>${g.score.toString().padStart(4,'0')}</b>　${g.rank.join(' · ')}`);
+  html('#time',
+    `<b>${g.mode==='exam'||g.mode==='lab'?clock(remaining):g.chapter?clock(g.t):'∞'}</b> ${g.phantom?'幻影覺醒':g.phase||'冥界訓練場'}`);
   arena.classList.toggle('phantom', g.phantom);
   const load = board?.resource_load;
   $('#led').className = load?.state || 'idle';
@@ -476,8 +530,8 @@ function hud() {
   const q = board?.queue || [];
   const p = board?.patients.find(p => p.code === selected);
   const row = q.find(r => r.patient_id === p?.id) || q[0];
-  $('#details').innerHTML = (p ?
-      `<p>${p.code} · ${patientStatus[p.status]} · 原 L${p.initial_level||'待定'}${g.targets[p.id]?' · '+(g.marks[p.id]||0)+'/'+g.targets[p.id].limit:''}</p>` :
+  html('#details', (p ?
+      `<p>${p.code} · ${patientStatus[p.status]} · 原 L${p.initial_level||0}${g.targets[p.id]?' · HP '+(b.hp-(g.damage[p.id]||0))+'<br>'+(g.active[p.id]?'SOS '+Math.ceil(g.active[p.id][1]-g.t)+'s':g.shields[p.id]>g.t?'保護 '+Math.ceil(g.shields[p.id]-g.t)+'s':g.targets[p.id].protected):''}</p>` :
       '') +
     (load && prefs.detail ?
       `<small>負載 ${load.score.toFixed(1)}%　候診 ${load.queue} 人</small><p>${Object.entries(load.resources).map(([k,v])=>({nurses:'護理',rooms:'診間',er:'急救',beds:'病床',trolleys:'推床'}[k]+' '+v.used+'/'+v.enabled)).join('　')}</p>` :
@@ -486,7 +540,7 @@ function hud() {
       r => {
         const person = board.patients.find(p => p.id === r.patient_id);
         return `<div class="queue">${person?.code||'—'}　L${person?.initial_level||'–'} → P${r.effective_priority}　${r.wait_seconds}s ${r.aging_boost?' ↑'+r.aging_boost:''}</div>`;
-      }).join('') : '');
+      }).join('') : ''));
   if (lastLog !== g.logs[0]?.[0]) {
     lastLog = g.logs[0]?.[0];
     $('#log').replaceChildren(...g.logs.filter(l => prefs.verbose || ['king', 'awaken', 'phase', 'score',
@@ -499,9 +553,9 @@ function hud() {
     }));
   }
   if (g.chapter) return;
-  $('#energy').innerHTML =
+  html('#energy',
     `<b>${Math.floor(g.ep)} / ${b.energy} EP</b><progress max="${b.energy}" value="${g.ep}"></progress>
-    <small>${Object.entries(g.buff).map(([k,v])=>(names[k]||{discount:'共鳴',speed:'加速'}[k])+' '+(v-g.t).toFixed(1)+'s').join(' · ')||'每秒 +'+b.regen+' EP'}</small>`;
+    <small>${Object.entries(g.buff).map(([k,v])=>(names[k]||{discount:'共鳴',speed:'加速'}[k])+' '+(v-g.t).toFixed(1)+'s').join(' · ')||'每秒 +'+b.regen+' EP'}</small>`);
   for (const el of $('#abilities').children) {
     const a = el.dataset.do.slice(6),
       cd = Math.max(0, g.cd[a] - g.t),
@@ -589,6 +643,11 @@ function paint() {
     if (seq <= lastFx) continue;
     audio(kind);
     if (['king', 'awaken', 'ambulance', 'bell', 'crisis'].includes(kind)) hint(text);
+    if (kind === 'king' || kind === 'awaken') {
+      lastLine = text;
+      $('#line').innerHTML = quote(text,kind==='awaken'?'smug':'laughing');
+      narratorUI.speak(text);
+    }
     if (kind === 'awaken' && prefs.effects) arena.animate([{
       filter: 'brightness(1.55)'
     }, {
@@ -610,7 +669,7 @@ function receive(data) {
     ({
       balance: b,
       story,
-      scenarios
+      scenarios, dialogue
     } = data);
     connected = true;
     $('#connection').hidden = true;
@@ -618,7 +677,8 @@ function receive(data) {
   }
   if (data.mode === 'menu') {
     if (g || pending) {
-      panel.close();
+      narratorUI.stop();
+  panel.close();
       input.clear();
       g = null;
       pending = false;
@@ -637,6 +697,9 @@ function receive(data) {
     input.clear();
     pending = false;
     context = '';
+    clearTimeout(endTimer);
+    $('#finale').hidden = true;
+    $('#line').replaceChildren();
     lastFx = 0;
     lastLog = -1;
     prevBoard = null;
@@ -656,10 +719,14 @@ function receive(data) {
     for (const el of floor.querySelectorAll('[data-slot]')) el.classList.toggle('occupied', occupied.has(el.dataset.slot));
   }
   const resumed = !g || g.id !== data.id;
+  data.logs ??= g?.logs || [];
+  data.targets ??= g?.targets || {};
+  data.stats ??= g?.stats || {};
   g = data;
+  if (g.mode === 'exam') power = g.power;
   if (resumed && g.paused && !panel.open && !pending) menu();
   if (g.ended) {
-    if (page !== 'summary' && !pending) summary();
+    if (!['summary','ending'].includes(page) && !pending) finish();
     return;
   }
   const now = performance.now();
@@ -690,7 +757,7 @@ let lastDraw = 0,
   since = performance.now();
 
 function frame(now) {
-  if (g && !g.ended && now - lastDraw > 30) {
+  if (g && !g.ended && !g.paused && now - lastDraw > (prefs.smooth?30:65)) {
     draw(g, b, prefs, input, hover);
     lastDraw = now;
   }

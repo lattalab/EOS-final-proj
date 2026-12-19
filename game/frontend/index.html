@@ -4,6 +4,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>ER Command · Reaper's Challenge</title>
 <link rel="icon" href="data:,">
+<link rel="preload" as="image" href="/art/poster">
 <link rel="stylesheet" href="/eos/style.css"><link rel="stylesheet" href="/eos/dashboard.css">
 <link rel="stylesheet" href="/ui/game.css">
 </head>
@@ -22,7 +23,7 @@
         <button data-do="history">歷史成績</button><button data-do="settings">遊戲設定</button>
       </div>
     </article>
-    <img src="/ui/king.svg" alt="手持幽光鐮刀的死神大王">
+    <div id="portrait"></div>
   </section>
   <footer><button data-do="about">ⓘ　關於專題</button><span id="best"></span></footer>
 </main>
@@ -38,7 +39,7 @@
       <button id="unfollow" data-do="overview" hidden></button>
     </section>
     <aside>
-      <div id="context"></div><div id="details"></div>
+      <div id="context"></div><div id="power"></div><div id="line"></div><div id="details"></div>
       <section id="feed"><small>即時紀錄　 /　 LIVE</small><div id="log"></div></section>
     </aside>
   </div>
@@ -47,7 +48,7 @@
   </div>
   <div id="storybar" hidden></div>
   <div id="toast" hidden></div>
-  <output id="fps"></output>
+  <div id="finale" hidden></div><output id="fps"></output>
 </main>
 <dialog id="panel"></dialog>
 <div id="connection">連線中…</div>

@@ -74,18 +74,22 @@ class CoreIntegration(unittest.TestCase):
             server.stdout.close()
 
     def test_director_and_resource_ownership(self):
-        for seed in [31, 43, 77, 103]:
-            with self.subTest(seed=seed):
+        for seed, power in [(31,"disturb"), (43,"disturb"), (77,"disturb"), (103,"disturb"), (43,"summon")]:
+            with self.subTest(seed=seed,power=power):
                 h = Hospital()
                 self.addCleanup(h.close)
-                game = Engine("exam", seed, h)
+                game = Engine("exam", seed, h, power=power)
+                start = h.state["simulation"]["clock_ms"]
+                self.assertEqual(start,32000)
+                self.assertEqual(h.state["capacity"]["nurses"],9)
+                self.assertEqual(h.state["simulation"]["spawned"],20)
                 scene = h.state["scene"]
                 seen = set()
                 ambulances = []
                 for quarter in range(1, 720):
                     game.advance(quarter / 4)
                     s = h.state
-                    self.assertEqual(s["simulation"]["clock_ms"], quarter * 250)
+                    self.assertEqual(s["simulation"]["clock_ms"], start + quarter * 250)
                     self.assertEqual(s["scene"], scene)
                     self.assertEqual(s["simulation"]["speed"], 1)
                     if quarter % 4 == 0:
@@ -99,22 +103,38 @@ class CoreIntegration(unittest.TestCase):
                             if p["ambulance"] and p["id"] not in seen:
                                 seen.add(p["id"])
                                 ambulances.append(quarter // 4)
-                    if quarter in (4, 80, 160, 240):
+                    if quarter in (4, 120, 240, 600):
                         self.assertEqual(
                             game.director.phase,
-                            {4: "低流量", 80: "尖峰到院", 160: "回穩期", 240: "一般運作"}[quarter],
+                            {4: "開局高流量", 120: "回穩期", 240: "一般運作", 600: "幻影覺醒"}[quarter],
                         )
                 stats = game.director.stats.copy()
                 print("Seed", seed, stats, flush=True)
-                self.assertEqual(ambulances, [60, 90, 120, 150])
-                self.assertEqual(stats["ambulance"], 4)
+                expected = [60,90,120,150]
+                if power == "summon":
+                    expected += list(range(15,180,15))
+                    self.assertEqual(len(game.director.metrics.summoned),11)
+                    self.assertEqual(game.successes,11)
+                else:
+                    self.assertEqual(game.successes,len(game.director.metrics.sos))
+                    self.assertTrue(0 < game.successes <= 12)
+                self.assertEqual(ambulances,sorted(expected))
+                self.assertEqual(stats["ambulance"],len(expected))
+                self.assertEqual(game.triggers,11 if power=="summon" else 4)
+                self.assertEqual(game.score,0)
                 self.assertTrue(3 <= stats["bell"] <= 5)
                 self.assertTrue(1 <= stats["ward"] <= 2)
                 self.assertGreaterEqual(stats["preempt"], 2)
                 self.assertGreater(stats["aging"], 0)
                 self.assertGreater(stats["resume"], 0)
                 game.advance(185)
-                self.assertEqual(game.director.stats, stats)
+                final = game.director.stats.copy()
+                self.assertEqual({k:final[k] for k in stats}, stats)
+                self.assertEqual(sum(final["duration"].values()),180)
+                self.assertEqual(len(final["timeline"]),180)
+                self.assertTrue(all(0<=v<=100 for v in final["utilization"].values()))
+                game.advance(400)
+                self.assertEqual(game.director.stats,final)
                 h.close()
                 self.assertIsNotNone(h.process.poll())
 
@@ -124,7 +144,7 @@ class CoreIntegration(unittest.TestCase):
         g = Engine("exam", 43, h)
         for t in range(1, 90):
             g.advance(t)
-            ready = next((i for i, p in g.targets.items() if p["level"]), None)
+            ready = next((i for i, p in g.targets.items() if p["level"] and not p["protected"]), None)
             if ready:
                 break
         self.assertIsNotNone(ready)
@@ -151,4 +171,4 @@ class CoreIntegration(unittest.TestCase):
         )
         g.advance(g.t + 16)
         self.assertTrue(g.outcomes)
-        self.assertNotIn(ready, g.marks)
+        self.assertNotIn(ready, g.damage)

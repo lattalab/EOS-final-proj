@@ -115,6 +115,9 @@ class Hospital:
         self.refresh()
 
     def challenge(self, patient):
+        if any(t["status"] != "done" and t["patient_id"] == patient and
+               (t["kind"] in ("aid", "site") or t["handoff"]) for t in self.state["tasks"]):
+            return None
         try:
             task = self.call("EPOCH", self.state["instance"], "EMERGENCY", patient)
         except Rejected:

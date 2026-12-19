@@ -16,7 +16,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from game.adapter.hospital import ROOT, Hospital, Rejected, board, build
-from game.core.engine import B, Engine
+from game.core.engine import B, DIALOGUE, Engine
 from game.core.scenario import STORY, S
 
 WEB = ROOT.parent / "web"
@@ -36,10 +36,12 @@ class Session:
         self.hospital = self.game = None
         self.id = ""
 
-    def start(self, mode, chapter=0, seed=None):
-        if mode not in ("exam", "practice", "tutorial", "story"):
+    def start(self, mode, chapter=0, seed=None, power="disturb"):
+        if mode not in ("exam", "practice", "tutorial", "story", "lab"):
             return
         if mode == "story" and (type(chapter) != int or not 1 <= chapter <= len(STORY)):
+            return
+        if not isinstance(power, str) or not B["powers"].get(power, {}).get("enabled"):
             return
         if seed is None:
             seed = secrets.randbelow(2147483647) + 1
@@ -47,9 +49,10 @@ class Session:
             return
         self.close()
         self.error = ""
-        if mode in ("exam", "story"):
+        if mode in ("exam", "story", "lab"):
             self.hospital = Hospital()
-        self.game = Engine(mode, seed, self.hospital, chapter if mode == "story" else 0)
+        self.game = Engine(mode, seed, self.hospital, chapter if mode == "story" else 0, power)
+        logger.info("Started %s seed=%d", mode, seed)
         self.id = secrets.token_hex(12)
         self.last = time.monotonic()
 
@@ -76,7 +79,7 @@ class Session:
         if not isinstance(action, str):
             return
         if action == "start":
-            self.start(m.get("mode"), m.get("chapter"), m.get("seed"))
+            self.start(m.get("mode"), m.get("chapter"), power=m.get("power", "disturb"))
             return
         if action == "menu":
             self.error = ""
@@ -146,6 +149,12 @@ def index():
     )
 
 
+@app.get("/art/poster")
+def poster():
+    return FileResponse(ROOT / "assets/references/game_concept_art.png",
+                        headers={"Cache-Control":"public, max-age=3600"})
+
+
 @app.get("/eos/{file}")
 def asset(file: str):
     if file in ("floor.js", "shared.js", "dashboard.css", "style.css"):
@@ -173,7 +182,7 @@ async def socket_game(ws: WebSocket):
 async def play(ws: WebSocket):
     await ws.accept()
     session.client = ws
-    version = None
+    version = log_version = None
 
     async def receive():
         while True:
@@ -182,19 +191,22 @@ async def play(ws: WebSocket):
 
     receiver = asyncio.create_task(receive())
     try:
-        await ws.send_json({"balance": B, "story": STORY, "scenarios": S})
+        await ws.send_json({"balance": B, "story": STORY, "scenarios": S, "dialogue": DIALOGUE})
         while not receiver.done():
             g = session.game
             if not g:
                 packet = {"mode": "menu", "error": session.error}
             else:
-                packet = g.snapshot()
+                log_key = (session.id, g.mode, g.logs[0][0] if g.logs else 0)
+                changed = g.director and version != (session.id, g.director.version)
+                packet = g.wire(log_key != log_version, changed)
+                log_version = log_key
                 packet["id"] = session.id
-                if g.director and version != (session.id, g.director.version):
+                if changed:
                     version = (session.id, g.director.version)
                     packet["board"] = board(session.hospital.state)
             await ws.send_text(json.dumps(packet, ensure_ascii=False, separators=(",", ":")))
-            await asyncio.sleep(0.04 if g and not g.ended else 0.15)
+            await asyncio.sleep(0.04 if g and not g.ended and not g.paused else 0.15)
     except (WebSocketDisconnect, OSError):
         pass
     finally:

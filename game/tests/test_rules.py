@@ -36,12 +36,15 @@ class Rules(unittest.TestCase):
         g.input("attack", [12, 49])
         self.assertFalse(g.input("attack", [12, 49]))
         g.input("move", [35, 49])
-        g.advance(0.59)
-        self.assertEqual(g.marks, {})
+        g.advance(0.29)
+        g.input('hold', [40,49])
+        self.assertEqual(g.snapshot()['locked'][1], (12,49))
+        self.assertEqual(g.damage, {})
         self.assertEqual(g.pos, (18, 49))
-        g.advance(0.61)
-        self.assertEqual(g.marks, {1: 1, 3: 1})  # both left targets, not the one behind
-        g.advance(1.4)
+        g.advance(0.31)
+        self.assertEqual(g.damage, {1: 35, 3: 35})  # both left targets, not the one behind
+        g.advance(.7)
+        g.path.clear()
         self.assertEqual(g.pos, (18, 49))
         for t in [2, 2.5, 2.9, 3.1]:
             g.advance(t)
@@ -51,14 +54,14 @@ class Rules(unittest.TestCase):
         for tick in range(32, 65):
             g.advance(tick / 10)
             g.input("hold", [13, 49])
-        self.assertEqual(g.used["attack"], 3)
+        self.assertEqual(g.used["attack"], 4)
         g.input("release")
         g.advance(10)
-        self.assertEqual(g.used["attack"], 3)
+        self.assertEqual(g.used["attack"], 4)
 
     def test_buffs_cost_expiry_and_limit(self):
         g = self.g
-        g.tool("threshold", 5)
+        g.tool("level", 5)
         for action in ["zone", "empower", "sweep"]:
             self.assertTrue(g.input(action))
             self.assertFalse(g.input(action))
@@ -66,12 +69,13 @@ class Rules(unittest.TestCase):
         self.assertIn("empower", g.buff)
         g.input("attack", [12, 49])
         g.input("release")
-        g.advance(0.19)
-        self.assertEqual(g.marks[1], 1)
-        g.advance(0.2)
-        self.assertEqual(g.marks[1], 4)
+        g.advance(0.14)
+        self.assertEqual(g.damage[1], 24)
+        self.assertEqual(g.damage[2], 24)
+        g.advance(0.15)
+        self.assertEqual(g.damage[1], 84)
         self.assertNotIn("empower", g.buff)
-        self.assertEqual((g.lock, g.cd["attack"]), (0.5, 1))
+        self.assertEqual((g.lock, g.cd["attack"]), (0.35, 0.6))
         g.advance(8)
         self.assertFalse(g.buff)
         self.assertAlmostEqual(g.ep, 59)
@@ -99,13 +103,44 @@ class Rules(unittest.TestCase):
         g.input("attack", [12, 49])
         g.input("blink", [94, 49])
         g.advance(0.6)
-        self.assertEqual(g.marks[1], 1)
+        self.assertEqual(g.damage[1], 35)
         self.assertAlmostEqual(distance((18, 49), g.pos), 26)
         g.advance(1.51)
         self.assertNotIn("blink", g.buff)
 
-    def test_pending_and_scoring_once(self):
-        for level, (limit, base, bonus) in enumerate(B["levels"], 1):
+    def test_blink_and_miss(self):
+        g = self.g
+        g.input("move", [12,49])
+        self.assertTrue(g.input("blink", [18,29]))
+        self.assertEqual(g.pos,(18,29))
+        self.assertFalse(g.path)
+        g.input("move",[18,30])
+        g.advance(.05)
+        self.assertGreater(g.pos[1],29)
+        self.assertTrue(g.input("attack", [18,49]))
+        g.input("release")
+        for p in g.targets.values():
+            p["pos"]=(95,80)
+        g.advance(.36)
+        self.assertFalse(g.damage)
+        self.assertEqual(g.cd["attack"],.8)
+        self.assertTrue(any(e[2]=="miss" for e in g.effects))
+
+    def test_each_swing_samples_once(self):
+        g = self.g
+        g.input("attack",[12,49])
+        for tick in range(1,19):
+            g.advance(tick/10)
+            g.input("hold",[26,49])
+        self.assertEqual(g.damage,{1:35, 2:35, 3:35})
+        self.assertEqual(g.hits,2)
+        g.advance(4)
+        g.input("attack",[26,49])
+        g.advance(4.4)
+        self.assertEqual(g.damage[2],70)
+
+    def test_triage_damage_aging_and_scoring_once(self):
+        for level, (base, bonus) in enumerate(B["levels"]):
             g = Engine("exam")
             g.director = SimpleNamespace(h=SimpleNamespace(challenge=lambda i: 123))
             p = {
@@ -124,40 +159,42 @@ class Rules(unittest.TestCase):
             }
             state = {"tasks": [], "patients": [p]}
             g.sync(state)
-            self.assertFalse(g.mark(1, 1, False))
-            self.assertTrue(g.mark(1, 3, True))
-            self.assertFalse(g.mark(1, 1, True))
-            self.assertEqual(g.marks[1], 1)
+            self.assertTrue(g.hit(1,25))
+            self.assertTrue(g.hit(1,25))
+            self.assertEqual(g.damage[1], 50)
             self.assertFalse(g.score)
-            p.update(initial_level=level, status="waiting")
+            p.update(initial_level=level, status="waiting", aging_count=2)
             g.sync(state)
             g.sync(state)
-            self.assertEqual(g.marks[1], 1)
-            for _ in range(limit - 1):
-                g.mark(1, 1, True)
+            self.assertEqual(g.damage[1],50)
+            g.hit(1,25)
+            self.assertEqual(g.damage[1],min(100,50+[25,90,50,35,25,20][level]))
+            if not g.active:
+                g.hit(1,100)
             self.assertEqual(g.score, base)
             self.assertEqual(g.active[1], (123, 15))
             state["tasks"] = [{"id": 123, "status": "done", "handoff": False}]
             g.sync(state)
-            self.assertFalse(g.mark(1, limit, True))
-            self.assertNotIn(1, g.marks)
+            self.assertFalse(g.hit(1, 150))
+            self.assertNotIn(1, g.damage)
+            self.assertEqual(g.outcomes[-1][2], "assessed")
             g.t = 11
-            g.mark(1, limit, True)
+            g.hit(1, 150)
             self.assertEqual(g.score, base)
             state["tasks"][0]["status"] = "assigned"
             g.t = 26
             g.sync(state)
             self.assertEqual(g.score, base + bonus)
             g.t = 40
-            g.mark(1, limit, True)
+            g.hit(1, 150)
             g.t = 56
             g.sync(state)
             self.assertEqual(g.score, base + bonus)
             g.t = 70
-            g.mark(1, 1, True)
+            g.hit(1, 25)
             p["status"] = "discharged"
             g.sync(state)
-            self.assertFalse(g.targets or g.marks or g.shields)
+            self.assertFalse(g.targets or g.damage or g.shields)
 
     def test_final_phase_and_freeze(self):
         g = Engine("exam")
@@ -177,7 +214,7 @@ class Rules(unittest.TestCase):
         self.assertEqual(g.t, 180)
         self.assertEqual(sum(k == "awaken" for _, _, k, _ in g.logs), 1)
         self.assertTrue(g.ended)
-        self.assertFalse(g.phantom or g.swing or g.buff or g.marks)
+        self.assertFalse(g.phantom or g.swing or g.buff or g.damage)
         self.assertFalse(g.input("attack", [20, 30]))
         self.assertFalse(g.input("zone"))
         g.advance(300)
