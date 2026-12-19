@@ -13,6 +13,8 @@ class Briefing:
         self.error = ""
         self.elapsed = 0
         self.original = None
+        self.beds = {}
+        self.waiting = None
         self.started = director.h.state["simulation"]["clock_ms"]
 
     @property
@@ -66,7 +68,25 @@ class Briefing:
         found = None
         task = None
         match = False
-        if kind in ("patient", "posture"):
+        if kind in ("er_full", "er_departing", "er_reassigned", "handoff"):
+            beds = {r["location"]: r["patient_id"] for r in s["resources"]
+                    if r["location"] in ("ER01", "ER02")}
+            if kind == "er_full":
+                self.beds = beds
+                match = len(set(beds.values())) == 2 and all(beds.values())
+            elif kind == "er_departing":
+                found = next((p for p in people if p["status"] == "bed_reserved"
+                              and beds.get(p["location"]) == p["id"]), None)
+            else:
+                stage = args[0] if args else "er_reserved"
+                slot = next((k for k, v in beds.items()
+                             if v == self.waiting and self.beds.get(k) != v), None)
+                found = next((p for p in people if slot and p["id"] == self.waiting
+                              and p["status"] == stage
+                              and (kind != "handoff" or not p["trolley"])), None)
+                if found:
+                    self.focus["resource"] = slot
+        elif kind in ("patient", "posture"):
             key = "status" if kind == "patient" else "posture"
             found = next(
                 (
@@ -184,7 +204,10 @@ class Briefing:
                 remaining=task["remaining_ms"],
             )
         if found:
-            self.focus.update(code=found["code"], resource=found["location"], stage=found["status"])
+            if found["status"] == "wait_er":
+                self.waiting = found["id"]
+            self.focus.setdefault("resource", found["location"])
+            self.focus.update(code=found["code"], stage=found["status"])
         self.ready = bool(match or task or found)
         if not self.ready and self.elapsed >= 200:
             self.error = "這次尚未觀察到指定狀態，可重播或跳過。"

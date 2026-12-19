@@ -134,6 +134,7 @@ class Engine:
                 "level": level,
                 "code": p["code"],
                 "protected": protection(p, handoffs),
+                "scored": i in self.points,
             }
         for i, (task_id, deadline) in list(self.active.items()):
             task = tasks.get(task_id)
@@ -175,6 +176,7 @@ class Engine:
             return
         value = B["levels"][record["level"]][0 if kind == "base" else 1]
         record[kind] = value
+        target["scored"] = True
         self.score += value
         self.fx("score", target["pos"], value)
         label = "危機" if kind == "base" else "靈魂收割"

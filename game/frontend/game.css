@@ -849,3 +849,19 @@ dialog,header,aside,#storybar,#tray { background:linear-gradient(120deg,#211731,
 .impact .metric.head,.metric span:nth-child(4) { color:#d9c9ed }
 .impact .trace { border-left:3px solid #ffdb91; padding:.65em 1em; background:#38254a }
 .impact summary { cursor:pointer; color:#e0bbff; padding:.8em 0 }
+#panel[data-page=about] { width:min(1160px,96vw); padding:20px clamp(14px,3vw,36px); overflow-y:auto }
+.about { overflow-wrap:anywhere; font-size:clamp(15px,1vw,17px); line-height:1.6 }
+.about h3 { margin:1.15em 0 .4em; font-size:1.15em }
+.about b,.about strong { color:#ffda9c }
+.about p { margin:.4em 0; line-height:1.65 }
+.features,.architecture { display:grid; gap:.65em; grid-template-columns:repeat(3,minmax(0,1fr)) }
+.features>div,.architecture>div { padding:.7em .9em; border:1px solid #68497c; background:#37234d69; border-radius:.7em }
+.architecture { grid-template-columns:1fr 6em 1fr 5em 1fr 4em 1fr; text-align:center; align-items:center }
+.architecture span { font-size:.88em; color:#d9bafb }
+.architecture span::after { content:'⟷'; display:block; font-size:1.6em }
+@media(max-width:1000px) {
+  .features { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  .architecture { grid-template-columns:1fr; gap:.25em }
+  .architecture span::after { content:' ↕'; display:inline }
+}
+@media(max-width:600px) { .features { grid-template-columns:1fr } }

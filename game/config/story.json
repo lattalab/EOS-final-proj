@@ -17,8 +17,8 @@
     {"mode":"observe","condition":"priority","dialogue":"候診佇列把較急的排在前面。同順位才比較等待。讓時間快轉，等診間空出來。"},
     {"mode":"time_skip","condition":"called","dialogue":"看！後來的 L2 先被叫號了。這就是優先排程。"}
   ]},
-  {"title":"漫長的等待","steps":[
-    {"mode":"dialogue","condition":"overview","dialogue":"一直有更急的人來，慢吞吞的隊伍就可能讓人永遠等不到。這叫飢餓。"},
+  {"title":"Starvation 與 Aging","steps":[
+    {"mode":"dialogue","condition":"overview","dialogue":"一直有更急的人來，慢吞吞的隊伍就可能讓人永遠等不到。這叫 Starvation。Aging 會逐步提高久候者的優先權。"},
     {"mode":"observe","condition":"priority:5","dialogue":"注意這位 L5。記住他的編號，待會兒別認錯人啦。"},
     {"mode":"time_skip","condition":"priority:4","dialogue":"時間經過……等待累積，Priority 從 5 提升到 4。"},
     {"mode":"time_skip","condition":"priority:3","dialogue":"又等了一段時間，現在排到 P3 了。這是 Bounded Aging 的上限。"},
@@ -28,7 +28,7 @@
     {"mode":"dialogue","condition":"overview","dialogue":"這次盯著護理師和推床。忙到沒人手的時候，緊急任務怎麼辦？"},
     {"mode":"observe","condition":"task:transport:returning","dialogue":"這位正在歸還空推床。先記下任務編號。"},
     {"mode":"observe","condition":"task:site:any","dialogue":"叮！候診區按鈴了。新任務需要有人接手。","incident":"bell"},
-    {"mode":"observe","condition":"preempt","dialogue":"排程器選了可以安全中斷的工作。空推床先停到安全點，原任務編號和剩餘進度都保留。"},
+    {"mode":"observe","condition":"preempt","dialogue":"排程器選了可以安全中斷的工作。這就是 Preemption。空推床先停到安全點，原任務編號和剩餘進度都保留。"},
     {"mode":"observe","condition":"task:site:arrived","dialogue":"護理師抵達現場，這才開始評估。到場可不等於任務完成。"},
     {"mode":"observe","condition":"resume","dialogue":"緊急評估結束，剛才的工作恢復了。看事件列裡的任務編號。"},
     {"mode":"observe","condition":"task:transport:picked_up","dialogue":"載著人的推床可不能隨便停在走廊。安全交接比搶快重要。"}
@@ -45,11 +45,14 @@
   ]},
   {"title":"有限的資源","steps":[
     {"mode":"dialogue","condition":"overview","dialogue":"只有兩張急救床。連我也不能憑空多變一張給你。"},
+    {"mode":"observe","condition":"er_full","dialogue":"ER01、ER02 都在急救。即使第三位 L1 也需要床位，排程器仍不能把同一張床分給兩人。"},
     {"mode":"observe","condition":"patient:wait_er","dialogue":"第三位 L1 目前只能等。多人同時需要同一批設備，這就是資源競爭。"},
     {"mode":"observe","condition":"lying","dialogue":"候床者可能還占著推床。護理師交接完成後能去忙別的事，推床卻要等病患離開才能歸還。"},
-    {"mode":"fast_forward","condition":"patient:er_reserved","dialogue":"床位剛釋出就被預留了。就算病患還在路上，這張床也不能重複分配。"},
+    {"mode":"fast_forward","condition":"er_departing","dialogue":"急救完成，留觀床已經預留。但病患還在急救床上，得等護理師接走才會釋出。"},
+    {"mode":"observe","condition":"er_reassigned","dialogue":"原病患離床，床位同時釋出並預留給剛才候床的 L1。這就是 Resource Reservation。就算病患還在路上，這張床也不能重複分配。"},
     {"mode":"observe","condition":"patient:moving_er","dialogue":"看看轉送路線。護理師、推床和急救床分開管理，各自都有明確的持有人。"},
-    {"mode":"observe","condition":"patient:er_arrived","dialogue":"抵達急救床，完成這段轉送。推床還要走自己的歸還流程。"}
+    {"mode":"observe","condition":"handoff:er_arrived","dialogue":"到床後病患已離開推床，護理師還得完成交接。推床另有歸還流程。"},
+    {"mode":"observe","condition":"handoff:resuscitating","dialogue":"交接完成，原本的候床者開始急救。從競爭到預留、轉送，最後才真正使用這張床。"}
   ]},
   {"title":"突如其來的危機","steps":[
     {"mode":"dialogue","condition":"overview","dialogue":"下方是留觀病房。安靜不代表可以溜去睡覺……我是說你。"},
@@ -63,11 +66,11 @@
   ]},
   {"title":"醫院的極限","steps":[
     {"mode":"dialogue","condition":"overview","dialogue":"最後看右上角的燈號。這就是原專題用實體三色 LED 顯示的醫院負載。"},
-    {"mode":"observe","condition":"load:GREEN","dialogue":"目前是綠燈。讓一批病患集中到院，留意候診人數。"},
-    {"mode":"observe","condition":"load:YELLOW","dialogue":"黃燈了。資源占用、等待時間和候診壓力一起影響燈號。","incident":"batch"},
-    {"mode":"observe","condition":"load:RED","dialogue":"短時間湧入大量病患，紅燈亮了。注意燈號和即時負載分數可能有時間差。","incident":"burst"},
+    {"mode":"observe","condition":"load:GREEN","dialogue":"現在是綠燈。Arrival Rate 是單位時間到院的人數。讓一批病患集中到院看看。"},
+    {"mode":"observe","condition":"load:YELLOW","dialogue":"黃燈了。醫護、診間和設備限制了每段時間能完成的工作量，這就是 Service Capacity。","incident":"batch"},
+    {"mode":"observe","condition":"load:RED","dialogue":"當到院速度持續超過服務能力，就會出現 Queue Accumulation。瞧，候診壓力和資源占用讓紅燈亮了。","incident":"burst"},
     {"mode":"fast_forward","condition":"drain","dialogue":"停止額外到院。讓我們看看，排程器還需要多久才能消化這波壓力。"},
-    {"mode":"time_skip","condition":"recover","dialogue":"燈號已經降下來了。真實負載要看排程器，不能看章節名稱猜。"},
+    {"mode":"time_skip","condition":"recover","dialogue":"到院速度放慢，醫院逐步消化排隊的工作，負載開始下降。這就是 Hospital Recovery。"},
     {"mode":"time_skip","condition":"load:GREEN","dialogue":"回到綠燈。好啦，實習生，輪到你來考核了！"}
   ]}
 ]

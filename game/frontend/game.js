@@ -1,3 +1,4 @@
+import { aboutPage } from './about.js';
 import {
   createFloor
 } from '/eos/floor.js';
@@ -167,6 +168,7 @@ function open(title, html, type = 'other') {
   if (g && !g.ended) send('pause', null, true);
   panel.innerHTML = `<small>ER　COMMAND　 /　 冥界考核局</small><h2>${title}</h2>${html}`;
   if (!panel.open) panel.showModal();
+  panel.scrollTop = 0;
   typeLine(panel);
 }
 
@@ -403,6 +405,11 @@ function remark(text, face = 'laughing') {
   fadeTimer = setTimeout(() => box.replaceChildren(), 5200);
 }
 
+function readingTime() {
+  const step = story[g.chapter - 1].steps[g.brief.index];
+  return Math.max(5500, step.dialogue.length * 170) + (step.mode === 'time_skip' ? 2200 : 0);
+}
+
 function transition() {
   $('#timeskip')?.remove();
   const step = g.brief;
@@ -413,7 +420,7 @@ function transition() {
   $('#viewport').append(shade);
   if (step.ready) {
     shade.animate([{opacity: 0}, {opacity: 1, offset: .2}, {opacity: 1, offset: .7},
-      {opacity: 0}], 900).onfinish = () => shade.remove();
+      {opacity: 0}], 2200).onfinish = () => shade.remove();
   }
 }
 
@@ -448,9 +455,7 @@ const handlers = {
     input.clear();
     send('skip');
   },
-  about: () => open('關於專題',
-    '<p>ER Command: Reaper’s Challenge</p><p>EOS 期末專題的單人延伸遊戲。C Core 管理醫院排程與資源，Python 負責考核規則，瀏覽器呈現模擬。HP、危機與收割均屬虛構，與實際醫療結果無關。</p>' +
-    button('back', '返回')),
+  about: () => open('ER Command — 急診掛號與即時調度系統', aboutPage(), 'about'),
   brief: chapters,
   playAll: () => {
     auto = true;
@@ -472,7 +477,7 @@ const handlers = {
   replay: () => send('replay'),
   auto: () => {
     auto = !auto;
-    autoAt = performance.now() + 4200;
+    autoAt = performance.now() + readingTime();
     context = '';
   },
   restart: () => open('重新考核？', '<p>本局進度將清除。</p>' + button('back', '取消並繼續') + button('begin', '確定重新考核', 'prime')),
@@ -591,7 +596,7 @@ function sidebar() {
     const id = g.id + '/' + g.brief.index;
     if (g.brief.ready && g.brief.index >= g.brief.seek && stepKey !== id) {
       stepKey = id;
-      autoAt = performance.now() + 4200;
+      autoAt = performance.now() + readingTime();
     }
   } else {
     $('#context').innerHTML = g.mode === 'tutorial' ? lesson() : g.mode === 'practice' ? tools() : g.mode ===
@@ -647,6 +652,18 @@ function hud() {
   html('#assignment', interrupted && nextTask ?
     `<small>安全搶占 · ${nextTask.nurse}</small><p>#${interrupted.id} ${interrupted.kind} → #${nextTask.id} ${nextTask.kind} · ${nextTask.location}</p>` :
     '');
+  if (g.mode === 'exam' && prefs.tips) {
+    const regions = {};
+    for (const [id, target] of Object.entries(g.targets)) {
+      if (target.protected || g.active[id] || g.shields[id] > g.t || target.scored) continue;
+      const [x, y] = target.pos;
+      const area = y < 42 ? (x < 24 ? '' : x < 78 ? '診間' : '急救區') :
+        y <= 56 ? '走廊' : x < 24 ? '入口' : x < 39 ? '檢傷區' : x >= 56 ? '留觀區' : '';
+      if (area) regions[area] = (regions[area] || 0) + 1;
+    }
+    const options = Object.entries(regions).map(([k,n]) => k + ' ' + n).join('　');
+    html('#context', options ? '<small>候診區外 · 可觸發危機</small><p>' + options + '</p>' : '');
+  }
   html('#details', (p ?
       `<p>${p.code} · ${patientStatus[p.status]} · 原 L${p.initial_level||0}${g.targets[p.id]?' · HP '+(b.hp-(g.damage[p.id]||0))+'<br>'+(g.active[p.id]?'SOS '+Math.ceil(g.active[p.id][1]-g.t)+'s':g.shields[p.id]>g.t?'保護 '+Math.ceil(g.shields[p.id]-g.t)+'s':g.targets[p.id].protected):''}</p>` :
       '') +

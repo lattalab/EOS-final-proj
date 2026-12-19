@@ -17,7 +17,7 @@ export function lessonHTML(g, chapters, speed, button, quote, auto) {
   const line = error || (ready ? step.dialogue :
     skip ? '這個凡人看來還得等上一陣子。咱們稍後再來看吧。' : '留意醫院裡的動靜，下一個事件就要來了。');
   const end = index === chapter.steps.length - 1;
-  const detail = [focus.nurse, focus.code, focus.task ? '#' + focus.task : '',
+  const detail = [g.brief.mode === "time_skip" && ready ? g.brief.seconds + " 秒後" : "", focus.nurse, focus.code, focus.task ? '#' + focus.task : '',
     patientStatus[focus.stage] || taskStatus[focus.stage] || focus.stage,
     focus.remaining > 0 ? '剩餘 ' + (focus.remaining / 1000).toFixed(1) + ' 秒' : ''
   ].filter(Boolean).join(' · ');

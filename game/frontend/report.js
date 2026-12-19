@@ -82,16 +82,21 @@ export function hospitalPage(s, lights, pending) {
   const remark = base ? (diff === 0 ? '離院人數打平啦！再看看留下來的人等了多久。' :
     `這回比對照組${diff > 0 ? '多' : '少'}了 ${Math.abs(diff)} 人離院。看看哪種資源最忙？`) :
     `收刀啦！醫院最後是${lights[t.final] || '未知狀態'}，看看這局的紀錄吧。`;
+  const rise = base && Object.entries(t.utilization).map(([key,value]) =>
+    [resources[key] || key, value - base.utilization[key]]).filter(([,d]) => d > 0)
+    .sort((a,b) => b[1] - a[1])[0];
   const kpis = [
     ['本局離院', t.discharged, base?.discharged, '人'],
     ['終局平均候診', t.mean, base?.mean, '秒'],
-    ['高負載時間', t.duration?.RED, base?.duration.RED, '秒']
+    ['安全搶占', t.preempt, base?.preempt, '次']
   ];
   return `<section class="impact ${base?'paired':'single'}">
     <div class="report-intro">${art('smug','死神大王')}<div><b>${base?'同局對照':'單場統計'}</b>　${remark}<p>${note}</p></div></div>
     <div class="counters">${kpis.map(([label,v,r,unit])=>
       `<div><small>${label}</small><strong>${format(v)} ${unit}</strong>${
         base ? '<small>對照 ' + format(r) + '　' + delta(v,r) + '</small>' : ''}</div>`).join('')}</div>
+    ${base ? '<p class="trace">占用率增加最多　' + (rise ? rise[0] + ' ' + signed(rise[1]) +
+      ' 百分點' : '沒有資源增加') + '　·　搶占反映排程應對，兩者都不能單獨判斷效率。</p>' : ''}
     <h3>負載走勢　<small>0 → 180 秒　${Object.entries(lights).map(([k,v])=>'<span class="'+k+'">● '+v+'</span>').join('　')}</small></h3>
     ${trend('本場',t) || '<p>沒有逐秒取樣資料</p>'}${trend('對照',base)}
     <h3>病患流動　<small>候診統計僅計入終局一般候診佇列</small></h3>
