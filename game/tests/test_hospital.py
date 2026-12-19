@@ -2,6 +2,7 @@ import json
 import subprocess
 import sys
 import unittest
+from urllib.request import urlopen
 
 from websockets.exceptions import InvalidStatus
 from websockets.sync.client import connect
@@ -51,8 +52,12 @@ class CoreIntegration(unittest.TestCase):
         try:
             addr = server.stdout.readline().split("http://")[1].split()[0]
 
+            with urlopen("http://" + addr) as page:
+                cookie = page.headers["Set-Cookie"].split(";")[0]
+
             def player():
-                return connect("ws://" + addr + "/play", origin="http://" + addr, proxy=None)
+                return connect("ws://" + addr + "/play", origin="http://" + addr,
+                               additional_headers={"Cookie": cookie}, proxy=None)
 
             with player() as ws:
                 ws.send(json.dumps({"action": "start", "mode": "exam", "seed": 43}))
@@ -198,6 +203,11 @@ class CoreIntegration(unittest.TestCase):
         h = Hospital()
         self.addCleanup(h.close)
         g = Engine("exam", 43, h)
+        peer_core = Hospital()
+        self.addCleanup(peer_core.close)
+        peer = Engine("exam", 77, peer_core, power="summon")
+        peer.paused = True
+        untouched = json.dumps(peer.snapshot())
         for t in range(1, 90):
             g.advance(t)
             ready = next(
@@ -231,3 +241,10 @@ class CoreIntegration(unittest.TestCase):
         g.advance(g.t + 16)
         self.assertTrue(g.outcomes)
         self.assertNotIn(ready, g.damage)
+        self.assertGreater(g.score, 0)
+        self.assertEqual(untouched, json.dumps(peer.snapshot()))
+        self.assertEqual(peer_core.call("STATE")["simulation"]["clock_ms"], 32000)
+        h.close()
+        peer.paused = False
+        peer.advance(1)
+        self.assertEqual(peer_core.state["simulation"]["clock_ms"], 33000)

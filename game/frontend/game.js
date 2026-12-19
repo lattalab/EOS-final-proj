@@ -940,13 +940,18 @@ function receive(data) {
 }
 
 function connect() {
-  ws = new WebSocket('ws://' + location.host + '/play');
+  ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/play');
   ws.onmessage = e => receive(JSON.parse(e.data));
-  ws.onclose = () => {
+  ws.onclose = e => {
     pending = false;
     connected = false;
     input.clear();
     $('#connection').hidden = false;
+    const reason = {4001:'工作階段已失效，請重新整理',4013:'伺服器忙碌，請稍後重新整理',4008:'閒置逾時，請重新整理',4009:'輸入超過限制，請重新整理'}[e.code];
+    if (reason) {
+      $('#connection').textContent = reason;
+      return;
+    }
     $('#connection').textContent = '正在重新連線 · 請只開啟一個遊戲分頁';
     setTimeout(connect, 700);
   };

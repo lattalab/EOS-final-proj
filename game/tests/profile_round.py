@@ -84,7 +84,7 @@ def render(power=None):
     import uvicorn
     from playwright.sync_api import sync_playwright
 
-    from game.app import app, session
+    from game.app import app, manager, Session
 
     with socket.socket() as sock, sync_playwright() as pw:
         sock.bind(("127.0.0.1", 0))
@@ -92,6 +92,8 @@ def render(power=None):
         client = pw.chromium.launch()
         try:
             # Start before the thread. The clock is real throughout the measurement.
+            session = Session()
+            manager.factory = lambda: session
             session.start("exam", seed=43, **({"power": power} if power else {}))
             session.game.advance(90)
             session.last = time.monotonic()
@@ -137,6 +139,7 @@ def render(power=None):
             if errors:
                 raise RuntimeError(errors[0])
         finally:
+            manager.factory = Session
             client.close()
             if "thread" in locals():
                 server.should_exit = True

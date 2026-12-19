@@ -22,9 +22,9 @@ game/.runtime/venv/bin/python -m game.app
 已有 EOS 虛擬環境可直接執行 `.venv/bin/python -m game.app`。以後只需執行啟動指令。
 
 3. 用桌面瀏覽器開啟終端機顯示的網址，預設為 [http://127.0.0.1:8765](http://127.0.0.1:8765)。WSL2 可使用 Windows 瀏覽器。若連不上，確認 WSL 的 localhost 轉送可用。連接埠已占用時會自動改用空閒埠。
-4. 回主選單會釋放該局的醫院程序。在終端機按 Ctrl+C 關閉遊戲服務與它管理的 Core。單純關閉分頁仍會保留服務，方便重新連線。
+4. 回主選單會釋放該局的醫院程序。在終端機按 Ctrl+C 關閉遊戲服務與它管理的 Core。關閉分頁後服務仍會執行，逾重連期限會清理該局。
 
-啟動器將 PC 版 Core 編譯至忽略的 `game/.runtime/`。每局使用獨立的本機 TCP 連接埠。無須先啟動原本的 EOS 網站或 Core。
+啟動器將 PC 版 Core 編譯至忽略的 `game/.runtime/`。每局使用獨立的本機 TCP 連接埠。每個瀏覽器設定檔使用獨立的 HttpOnly 工作階段 Cookie，同一份 Cookie 同時只允許一個控制分頁。斷線後預設保留 30 秒，連線中閒置 300 秒會逾時。無須先啟動原本的 EOS 網站或 Core。
 
 ## 手機與平板
 

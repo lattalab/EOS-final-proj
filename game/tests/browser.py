@@ -41,7 +41,7 @@ class Browser(unittest.TestCase):
             lambda e: self.errors.append(e.text) if e.type == "error" else None,
         )
         p.set_default_timeout(7000)
-        p.add_init_script("""const Original=WebSocket;
+        self.observer = """const Original=WebSocket;
             window.WebSocket=class extends Original {
               constructor(...args) {
                 super(...args);window.channel=this;
@@ -51,9 +51,10 @@ class Browser(unittest.TestCase):
                   if(data.board) window.board=data.board;
                 });
               }
-            }""")
-        p.goto("http://" + url)
-        p.wait_for_function("window.state?.mode==='menu'")
+            }"""
+        p.add_init_script(self.observer)
+        p.goto(self.url)
+        self.wait("window.state?.mode==='menu'")
 
     def stop(self):
         self.process.terminate()
@@ -67,7 +68,12 @@ class Browser(unittest.TestCase):
         self.page.locator(f'[data-do="{action}"]:visible').first.click()
 
     def wait(self, condition, timeout=7000):
-        self.page.wait_for_function(condition, timeout=timeout)
+        # Playwright's wait_for_function uses in-page eval on reload, blocked by CSP.
+        deadline = time.monotonic() + timeout / 1000
+        while not self.page.evaluate("Boolean(" + condition + ")"):
+            if time.monotonic() > deadline:
+                self.fail("Timed out waiting for " + condition)
+            self.page.wait_for_timeout(120 if timeout > 20000 else 45)
 
     def snap(self, name):
         if os.getenv("GAME_CAPTURE"):
@@ -202,6 +208,58 @@ class Browser(unittest.TestCase):
         self.assertEqual(results[:3], [0, "+1", True])
         self.assertNotRegex(results[3], "NaN|Infinity|undefined")
         self.assertGreaterEqual(results[4], 12)
+
+    def test_independent_players(self):
+        a = self.page
+        b = self.browser.new_page()
+        b.add_init_script(self.observer)
+        b.goto(self.url)
+        expect(b.locator("#connection")).to_be_hidden()
+        self.click("exam")
+        self.click("power-disturb")
+        self.click("begin")
+        self.wait("state.mode==='exam'")
+        for action in ("exam", "power-summon", "begin"):
+            b.locator(f'[data-do="{action}"]:visible').first.click()
+        expect(b.locator("#power")).to_contain_text("命運召喚")
+        b.keyboard.press("Escape")
+        expect(b.locator("#panel")).to_contain_text("已暫停")
+        b.wait_for_timeout(600)
+        self.assertTrue(b.evaluate("state.paused"))
+        signature = "[state.id,state.seed,state.t,state.score,state.power,board.simulation.clock_ms,board.patients]"
+        frozen = b.evaluate(signature)
+        self.assertNotEqual(a.evaluate("state.id"), frozen[0])
+        self.assertNotEqual(a.evaluate("state.seed"), frozen[1])
+        a.evaluate("""other=>channel.send(JSON.stringify({id:other,action:"pause",value:true}))""",frozen[0])
+        a.evaluate("""()=>channel.send(JSON.stringify({id:state.id,action:"move",point:[13,31]}))""")
+        self.wait("state.pos[1]<33")
+        a.keyboard.press("w")
+        a.keyboard.press("r")
+        a.keyboard.press("q")
+        a.keyboard.down("Space")
+        self.wait("state.used.attack>=2")
+        a.keyboard.up("Space")
+        self.assertFalse(a.evaluate("state.paused"))
+        self.assertEqual(a.evaluate("state.power"),"disturb")
+        self.assertEqual(b.evaluate(signature),frozen)
+        self.assertEqual(b.evaluate("state.used.sweep"),0)
+        busy = self.browser.new_page()
+        busy.goto(self.url)
+        expect(busy.locator("#connection")).to_contain_text("忙碌")
+        busy.close()
+        a.evaluate("channel.close()")
+        self.wait("channel.readyState===1 && state.t>4")
+        self.assertEqual(b.evaluate(signature),frozen)
+        self.click("menu")
+        self.click("exit")
+        self.click("home")
+        self.wait("state.mode==='menu'")
+        self.assertEqual(b.evaluate(signature),frozen)
+        b.keyboard.press("Escape")
+        b.wait_for_timeout(900)
+        self.assertGreater(b.evaluate("state.t"),frozen[2])
+        b.close()
+        self.assertFalse(self.errors,self.errors[:3])
 
     def test_touch(self):
         p = self.page

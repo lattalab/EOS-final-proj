@@ -7,10 +7,10 @@ import secrets
 import socket
 import time
 from contextlib import asynccontextmanager, suppress
-from urllib.parse import urlsplit
+from game import sessions
 
 import uvicorn
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
@@ -27,6 +27,7 @@ class Session:
     def __init__(self):
         self.hospital = self.game = self.client = None
         self.replay = self.comparison = None
+        self.replay_batch = 2
         self.error = ""
         self.id = ""
         self.last = self.disconnected = time.monotonic()
@@ -49,7 +50,7 @@ class Session:
                 except Exception:
                     control.close()
                     raise
-            self.replay.advance(self.replay.t + 2)
+            self.replay.advance(self.replay.t + self.replay_batch)
             if self.replay.ended:
                 self.comparison = self.replay.director.stats.copy()
                 self.stop_replay()
@@ -92,9 +93,6 @@ class Session:
         g = self.game
         if not g:
             return
-        if not self.client and now - self.disconnected > 60 and g.mode != "exam":
-            self.close()
-            return
         if g.ended:
             if g.mode == "exam" and self.hospital:
                 self.compare()
@@ -115,6 +113,8 @@ class Session:
             return
         action = m.get("action")
         if not isinstance(action, str):
+            return
+        if "id" in m and m["id"] != self.id:
             return
         if action == "start":
             self.start(m.get("mode"), m.get("chapter"), power=m.get("power", "disturb"))
@@ -160,42 +160,47 @@ class Session:
             self.close()
             self.error = "醫院連線中斷，請重新開始。"
 
-    async def run(self):
-        while True:
-            self.safe(self.tick)
-            await asyncio.sleep(0.025)
 
-
-session = Session()
-player_slot = asyncio.Lock()
+manager = sessions.Manager(Session)
+traffic = sessions.Bucket(sessions.HTTP_RATE)
+handshakes = sessions.Bucket(15, 30)
 
 
 @asynccontextmanager
 async def lifespan(app):
-    task = asyncio.create_task(session.run())
+    task = asyncio.create_task(manager.reap())
     try:
         yield
     finally:
-        task.cancel()
-        with suppress(asyncio.CancelledError):
-            await task
-        session.close()
+        await manager.shutdown(task)
 
 
 app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
-app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1"])
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=sessions.HOSTS)
 app.mount("/ui", StaticFiles(directory=ROOT / "frontend"))
 
 
+@app.middleware("http")
+async def limit_requests(request, call_next):
+    if request.url.path != "/healthz" and not traffic.take():
+        return HTMLResponse("伺服器忙碌，請稍後再試。", 429)
+    return await call_next(request)
+
+
+@app.get("/healthz")
+async def health():
+    return {"status": "ok"}
+
+
 @app.get("/")
-def index():
+def index(request: Request):
     # Reuse the original floor DOM and its JS renderer without editing the dashboard.
     html = (WEB / "dashboard.html").read_text(encoding="utf8")
     floor = html[html.index('<div id="floor"') : html.index('<output id="simulation-hud"')].rstrip()
     floor = floor.rsplit("</div>", 1)[0]
-    return HTMLResponse(
+    return sessions.issue(request, HTMLResponse(
         (ROOT / "frontend/index.html").read_text(encoding="utf8").replace("<!--FLOOR-->", floor)
-    )
+    ))
 
 
 @app.get("/art/poster")
@@ -213,78 +218,138 @@ def asset(file: str):
     return HTMLResponse("", 404)
 
 
+class Stream:
+    """Build a coherent wire snapshot in the same worker that advances this session."""
+    def __init__(self, session):
+        self.session = session
+        self.version = self.log_version = self.finished = None
+        self.sent_comparison = False
+        self.menu = False
+
+    def frame(self, commands, shared):
+        s = self.session
+        # Reduce background demand when another browser owns a slot.
+        s.replay_batch = .5 if shared else 2
+        if commands:
+            for message in commands:
+                s.safe(s.handle, message)
+        else:
+            s.safe(s.tick)
+        g = s.game
+        if not g:
+            if self.menu and not commands:
+                return None, .25
+            self.menu = True
+            data = {"mode": "menu", "error": s.error}
+            interval = .15
+        elif g.ended and self.finished == s.id:
+            if s.comparison is None or self.sent_comparison:
+                return None, .04 if s.comparison is None else .25
+            self.sent_comparison = True
+            data = {"id": s.id, "comparison": s.comparison}
+            interval = .25
+        else:
+            self.menu = False
+            log_key = (s.id, g.mode, g.logs[0][0] if g.logs else 0)
+            changed = g.director and self.version != (s.id, g.director.version)
+            if g.brief and g.brief.skipping and self.version and self.version[0] == s.id:
+                changed = False
+            data = g.wire(log_key != self.log_version, changed)
+            self.log_version = log_key
+            data["id"] = s.id
+            if g.ended:
+                self.finished = s.id
+                self.sent_comparison = s.comparison is not None
+                data["comparison"] = s.comparison
+            if changed:
+                self.version = (s.id, g.director.version)
+                data["board"] = board(s.hospital.state)
+            interval = .15 if g.paused or (g.brief and g.brief.ready) else .04
+        return json.dumps(data, ensure_ascii=False, separators=(",", ":")), interval
+
+
 @app.websocket("/play")
 async def socket_game(ws: WebSocket):
-    if urlsplit(ws.headers.get("origin", "")).netloc != ws.headers.get("host"):
+    key = sessions.owner(ws)
+    if not sessions.same_origin(ws) or not handshakes.take():
         await ws.close(code=1008)
         return
-    # A reload may reach us before the old sender observes the disconnect.
-    try:
-        await asyncio.wait_for(player_slot.acquire(), timeout=1)
-    except asyncio.TimeoutError:  # noqa: UP041 - distinct exception on Python 3.10
-        await ws.close(code=1008)
+    if not key:
+        await ws.accept()
+        await ws.close(code=4001, reason="reload")
+        return
+    player = await manager.attach(key, ws)
+    if not player:
         return
     try:
-        await play(ws)
-    finally:
-        player_slot.release()
-
-
-async def play(ws: WebSocket):
-    await ws.accept()
-    session.client = ws
-    version = log_version = finished = None
-
-    async def receive():
-        while True:
-            message = await ws.receive_json()
-            session.safe(session.handle, message)
-
-    receiver = asyncio.create_task(receive())
-    try:
-        await ws.send_json({"balance": B, "story": STORY, "scenarios": S, "dialogue": DIALOGUE})
-        while not receiver.done():
-            g = session.game
-            if not g:
-                packet = {"mode": "menu", "error": session.error}
-            else:
-                if g.ended and finished == session.id:
-                    if session.comparison is not None and sent_comparison is None:
-                        await ws.send_json({"id": session.id, "comparison": session.comparison})
-                        sent_comparison = session.comparison
-                    await asyncio.sleep(0.15)
-                    continue
-                if g.ended:
-                    finished = session.id
-                    sent_comparison = session.comparison
-                log_key = (session.id, g.mode, g.logs[0][0] if g.logs else 0)
-                changed = g.director and version != (session.id, g.director.version)
-                if g.brief and g.brief.skipping and version and version[0] == session.id:
-                    changed = False
-                packet = g.wire(log_key != log_version, changed)
-                log_version = log_key
-                packet["id"] = session.id
-                if g.ended:
-                    packet["comparison"] = session.comparison
-                if changed:
-                    version = (session.id, g.director.version)
-                    packet["board"] = board(session.hospital.state)
-            await ws.send_text(json.dumps(packet, ensure_ascii=False, separators=(",", ":")))
-            idle = not g or g.ended or g.paused or (g.brief and g.brief.ready)
-            await asyncio.sleep(0.15 if idle else 0.04)
-    except (WebSocketDisconnect, OSError):
+        await play(ws, player)
+    except (WebSocketDisconnect, OSError, asyncio.TimeoutError):
         pass
     finally:
-        receiver.cancel()
-        session.client = None
-        session.stop_replay()
-        session.disconnected = time.monotonic()
-        if session.game:
-            session.game.held = session.game.stick_until = 0
-            session.game.blink_aim = None
-            session.game.path.clear()
-        with suppress(asyncio.CancelledError, WebSocketDisconnect, ValueError):
-            await receiver
+        try:
+            await asyncio.to_thread(player.call, player.detach)
+            if not player.game.game:
+                await manager.expire(key, player)
+        finally:
+            player.connected.release()
+
+
+async def play(ws, player):
+    await ws.accept()
+    await ws.send_json({"balance": B, "story": STORY, "scenarios": S, "dialogue": DIALOGUE})
+    stream = Stream(player.game)
+    pending = asyncio.create_task(ws.receive())
+    messages = []
+    deadline = 0
+    try:
+        while True:
+            now = time.monotonic()
+            if now - player.activity >= sessions.IDLE:
+                await ws.close(code=4008, reason="idle")
+                break
+            if now >= deadline:
+                text, interval = await asyncio.to_thread(player.call, stream.frame, messages, len(manager.players) > 1)
+                messages.clear()
+                # The peer can close while its Core is advancing in a worker.
+                if pending.done() and pending.result()["type"] == "websocket.disconnect":
+                    break
+                if text:
+                    try:
+                        await asyncio.wait_for(ws.send_text(text), 5)
+                    except RuntimeError as exc:
+                        if "Unexpected ASGI message 'websocket.send'" not in str(exc):
+                            raise
+                        break
+                deadline = max(now + interval, time.monotonic() + .005)
+            done, _ = await asyncio.wait([pending], timeout=max(0, deadline - time.monotonic()))
+            if not done:
+                continue
+            event = pending.result()
+            if event["type"] == "websocket.disconnect":
+                break
+            raw = event.get("text")
+            if not raw or len(raw.encode()) > sessions.MESSAGE_BYTES or not player.messages.take():
+                await ws.close(code=4009, reason="input limit")
+                break
+            try:
+                message = json.loads(raw)
+            except (ValueError, RecursionError):
+                message = None
+            if not isinstance(message, dict) or not isinstance(message.get("action"), str):
+                await ws.close(code=4009, reason="invalid message")
+                break
+            if message["action"] in ("start", "prev", "replay") and not player.starts.take():
+                await ws.close(code=4009, reason="restart limit")
+                break
+            player.activity = time.monotonic()
+            messages.append(message)
+            deadline = min(deadline, player.activity + .04)
+            pending = asyncio.create_task(ws.receive())
+    finally:
+        pending.cancel()
+        with suppress(asyncio.CancelledError, WebSocketDisconnect, RuntimeError):
+            await pending
+
 
 
 if __name__ == "__main__":
@@ -300,6 +365,6 @@ if __name__ == "__main__":
             f"ER Command · http://127.0.0.1:{listener.getsockname()[1]}   Ctrl+C 離開",
             flush=True,
         )
-        uvicorn.Server(uvicorn.Config(app, ws_max_size=4096, access_log=False)).run(
+        uvicorn.Server(uvicorn.Config(app, ws_max_size=sessions.MESSAGE_BYTES, ws_max_queue=16, access_log=False)).run(
             sockets=[listener]
         )
