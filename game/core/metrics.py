@@ -7,6 +7,7 @@ class Metrics:
         self.timeline = []
         self.busy = {}
         self.ticks = 0
+        self.load_total = 0
         self.discharged = set()
         self.before = self.departed(s)
         self.baseline = (
@@ -30,6 +31,7 @@ class Metrics:
             self.timeline.append(load["state"][0])
         self.duration[load["state"]] += 0.25
         self.ticks += 1
+        self.load_total += load["score"]
         for name, r in load["resources"].items():
             if r["enabled"]:
                 self.busy[name] = self.busy.get(name, 0) + r["used"] / r["enabled"]
@@ -49,6 +51,7 @@ class Metrics:
     def report(self, s):
         waits = [r["wait_seconds"] for r in s["clinic_schedule"]["queues"]["general"]]
         return {
+            "meanLoad": round(self.load_total / self.ticks, 2),
             "timeline": "".join(self.timeline),
             "duration": self.duration,
             "utilization": {k: round(100 * v / self.ticks, 1) for k, v in self.busy.items()},

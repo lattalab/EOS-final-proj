@@ -26,11 +26,41 @@ logger = logging.getLogger(__name__)
 class Session:
     def __init__(self):
         self.hospital = self.game = self.client = None
+        self.replay = self.comparison = None
         self.error = ""
         self.id = ""
         self.last = self.disconnected = time.monotonic()
 
+    def stop_replay(self):
+        if self.replay:
+            self.replay.director.h.close()
+            self.replay = None
+
+    def compare(self):
+        # Called only after the exam process has exited. Keep the frozen report
+        # and board independent from the replay, including on Core failure.
+        if self.comparison is not None or not self.client:
+            return
+        try:
+            if not self.replay:
+                control = Hospital()
+                try:
+                    self.replay = Engine("exam", self.game.seed, control, power=None)
+                except Exception:
+                    control.close()
+                    raise
+            self.replay.advance(self.replay.t + 2)
+            if self.replay.ended:
+                self.comparison = self.replay.director.stats.copy()
+                self.stop_replay()
+        except (OSError, ValueError, RuntimeError, Rejected):
+            logger.exception("Comparison unavailable")
+            self.stop_replay()
+            self.comparison = {"unavailable": True}
+
     def close(self):
+        self.stop_replay()
+        self.comparison = None
         if self.hospital:
             self.hospital.close()
         self.hospital = self.game = None
@@ -66,6 +96,8 @@ class Session:
             self.close()
             return
         if g.ended:
+            if g.mode == "exam" and self.hospital:
+                self.compare()
             return
         if g.brief and not g.brief.ready:
             # Bound each batch. Engine.advance still observes every Core tick.
@@ -215,10 +247,14 @@ async def play(ws: WebSocket):
                 packet = {"mode": "menu", "error": session.error}
             else:
                 if g.ended and finished == session.id:
+                    if session.comparison is not None and sent_comparison is None:
+                        await ws.send_json({"id": session.id, "comparison": session.comparison})
+                        sent_comparison = session.comparison
                     await asyncio.sleep(0.15)
                     continue
                 if g.ended:
                     finished = session.id
+                    sent_comparison = session.comparison
                 log_key = (session.id, g.mode, g.logs[0][0] if g.logs else 0)
                 changed = g.director and version != (session.id, g.director.version)
                 if g.brief and g.brief.skipping and version and version[0] == session.id:
@@ -226,6 +262,8 @@ async def play(ws: WebSocket):
                 packet = g.wire(log_key != log_version, changed)
                 log_version = log_key
                 packet["id"] = session.id
+                if g.ended:
+                    packet["comparison"] = session.comparison
                 if changed:
                     version = (session.id, g.director.version)
                     packet["board"] = board(session.hospital.state)
@@ -237,6 +275,7 @@ async def play(ws: WebSocket):
     finally:
         receiver.cancel()
         session.client = None
+        session.stop_replay()
         session.disconnected = time.monotonic()
         if session.game:
             session.game.held = 0

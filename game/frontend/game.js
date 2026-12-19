@@ -289,7 +289,7 @@ function report(entry, hospital = false) {
     'prime' : '');
   const controls = history ? button('history', '返回歷史成績') : button('begin', '再考一次', 'prime') + button('home',
     '返回主選單');
-  const content = hospital ? hospitalPage(entry, lights) : performancePage(entry, b, best(), dialogue);
+  const content = hospital ? hospitalPage(entry, lights, !history && !entry.comparison) : performancePage(entry, b, best(), dialogue);
   open(history ? '成績明細' : '考核結算', '<nav>' + nav + '</nav>' + content + '<nav>' + controls + '</nav>', history ?
     'record' : 'summary');
 }
@@ -341,6 +341,10 @@ function summary() {
     records = [entry, ...records].slice(0, 100);
     save('records', records);
     save('best', best());
+  }
+  if (g.comparison && !entry.comparison) {
+    entry.comparison = g.comparison;
+    save('records', records);
   }
   report(entry);
 }
@@ -793,6 +797,22 @@ function paint() {
 }
 
 function receive(data) {
+  if (!data.mode && data.comparison) {
+    if (g?.ended && data.id === g.id) {
+      g.comparison = data.comparison;
+      if (reportEntry?.id === data.id) {
+        reportEntry.comparison = data.comparison;
+        save('records', records);
+        const current = panel.querySelector('.impact');
+        if (current) {
+          const expanded = current.querySelector('details').open;
+          current.outerHTML = hospitalPage(reportEntry, lights, false);
+          panel.querySelector('.impact details').open = expanded;
+        }
+      }
+    }
+    return;
+  }
   if (data.balance) {
     ({
       balance: b,

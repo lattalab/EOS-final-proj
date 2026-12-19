@@ -771,14 +771,12 @@ dialog,header,aside,#storybar,#tray { background:linear-gradient(120deg,#211731,
 @keyframes reveal { from {opacity:0;transform:scale(1.1)} }
 .verdict { display:grid; grid-template-columns:31% 1fr; align-items:center; gap:1.2em }
 .verdict .remark { margin:0 }
-.counters,.capacity { display:grid; gap:.5em; margin:.7em 0 }
+.counters { display:grid; gap:.5em; margin:.7em 0 }
 .counters { grid-template-columns:repeat(4,1fr) }
 .counters div { background:#af65d316; border:1px solid #563971; border-radius:9px; text-align:center; padding:.5em }
 .counters strong { display:block; font-size:1.25em }
-.capacity { grid-template-columns:repeat(2,1fr); column-gap:1.5em }
-.capacity label { display:grid; grid-template-columns:5em 1fr 4em; gap:.5em; align-items:center }
-.timeline { display:flex; height:16px; overflow:hidden; border-radius:5px; margin:.6em 0 }
-.timeline i { flex:1 }
+.impact .timeline { padding:0; display:flex; height:16px; overflow:hidden; border-radius:5px; margin:.6em 0 }
+.impact .timeline i { flex:1; background:currentColor }
 #panel nav { display:flex; gap:.4em; flex-wrap:wrap; align-items:center }
 #panel nav:last-child { position:sticky; bottom:-20px; background:#1c142b; padding:6px 0 }
 #panel[data-page=summary] td,#panel[data-page=summary] th { padding:.2em .5em }
@@ -792,7 +790,7 @@ dialog,header,aside,#storybar,#tray { background:linear-gradient(120deg,#211731,
   .cover article { width:100% }
   #portrait { width:35%; position:absolute; right:2%; top:9% }
   #portrait strong,#portrait small { display:none }
-  .powers,.capacity { grid-template-columns:1fr }
+  .powers { grid-template-columns:1fr }
   .counters { grid-template-columns:repeat(2,1fr) }
 }
 #floor .reassigned,#floor .lit,#led.lit { outline:3px solid #ffdc72; box-shadow:0 0 15px #ffdb6299 }
@@ -824,3 +822,30 @@ dialog,header,aside,#storybar,#tray { background:linear-gradient(120deg,#211731,
   pointer-events:none; animation:shade .22s both;
 }
 @keyframes shade { from {opacity:0} }
+.impact { margin:1em 0; font-variant-numeric:tabular-nums }
+.impact h3 { margin:1.1em 0 .5em; font-size:1.12em }
+.impact small { font-size:.9em; letter-spacing:normal }
+.impact .counters { grid-template-columns:repeat(3,1fr); gap:.8em }
+.impact .counters div { background:linear-gradient(120deg,#402351,#291d39); padding:.65em }
+.impact .counters strong { color:#ffdc99; font-size:1.65em; line-height:1.55 }
+.report-intro { display:flex; align-items:center; gap:1em }
+.report-intro .art { width:4em; border-radius:14px }
+.report-intro b { color:#f6cb93 }
+.report-intro p { color:#c7b7d8; line-height:1.55; font-size:.94em }
+.trend { display:grid; grid-template-columns:3.5em 1fr; align-items:center }
+.impact .metric {
+  border:0; border-radius:0; background:none; font-size:inherit; color:inherit;
+  display:grid; grid-template-columns:1fr 1fr; gap:.6em;
+  border-bottom:1px solid #ffffff10; padding:.23em 0; align-items:center
+}
+.paired .metric { grid-template-columns:1fr 1.1fr 1.1fr 1.3fr }
+.metric span:not(:first-child) { text-align:right; padding:.26em .6em; border-radius:4px }
+.metric:not(.head) span:nth-child(2),.metric:not(.head) span:nth-child(3) {
+  background:linear-gradient(90deg,var(--bar) var(--fill),#ffffff05 var(--fill));
+  text-shadow:0 1px 3px #0a081b
+}
+.metric span:nth-child(2) { --bar:#7642a4 }
+.metric span:nth-child(3) { --bar:#28596a }
+.impact .metric.head,.metric span:nth-child(4) { color:#d9c9ed }
+.impact .trace { border-left:3px solid #ffdb91; padding:.65em 1em; background:#38254a }
+.impact summary { cursor:pointer; color:#e0bbff; padding:.8em 0 }

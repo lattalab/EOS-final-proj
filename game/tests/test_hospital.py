@@ -159,6 +159,41 @@ class CoreIntegration(unittest.TestCase):
                 h.close()
                 self.assertIsNotNone(h.process.poll())
 
+    def test_post_round_control_uses_same_plan_and_no_power(self):
+        from game.app import Session
+
+        s = Session()
+        self.addCleanup(s.close)
+        s.client = object()
+        s.start("exam", seed=43, power="summon")
+        plan = list(s.game.director.plan)
+        initial = s.hospital.state["patients"]
+        s.last -= 181
+        s.tick()
+        self.assertTrue(s.game.ended)
+        self.assertEqual(s.hospital.state["simulation"]["clock_ms"], 212000)
+        self.assertIsNotNone(s.hospital.process.poll())
+        self.assertIsNone(s.replay)
+        frozen = json.dumps(s.game.snapshot())
+        s.tick()
+        control = s.replay
+        self.assertIsNone(control.power)
+        self.assertEqual(control.director.plan, plan)
+        self.assertEqual(len(control.director.h.state["patients"]), len(initial))
+        for _ in range(90):
+            s.tick()
+        self.assertIsNone(s.replay)
+        self.assertIsNotNone(control.director.h.process.poll())
+        self.assertEqual(control.director.h.state["simulation"]["clock_ms"], 212000)
+        self.assertEqual(control.used["attack"], 0)
+        self.assertEqual(control.triggers, 0)
+        self.assertEqual(s.comparison["ambulance"], 4)
+        self.assertEqual(sum(s.comparison["duration"].values()), 180)
+        self.assertLessEqual(s.comparison["meanLoad"], s.comparison["peak"])
+        self.assertEqual(frozen, json.dumps(s.game.snapshot()))
+        s.start("practice")
+        self.assertIsNone(s.comparison)
+
     def test_real_assessment_and_original_level(self):
         h = Hospital()
         self.addCleanup(h.close)

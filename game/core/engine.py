@@ -473,7 +473,10 @@ class Engine:
                     return
                 self.ended = True
                 if self.director:
+                    # Both runs use [0, round). Finish the final interval without
+                    # sampling a new interval or scoring events at the cutoff.
                     self.director.stats.update(self.director.metrics.report(self.director.h.state))
+                    self.director.h.refresh("EXPERIMENT", "step", 1)
                 self.phantom = False
                 self.path.clear()
                 self.buff.clear()

@@ -95,6 +95,7 @@ class Browser(unittest.TestCase):
         self.assertEqual(frozen, p.evaluate("[state.t,board.simulation.clock_ms,state.powerAt]"))
         p.keyboard.press("Escape")
         self.wait("!state.paused")
+        self.assertEqual(p.locator("#line").evaluate("el => getComputedStyle(el).pointerEvents"), "none")
         self.snap("exam")
         expect(p.locator("#load")).to_contain_text("人")
         expect(p.locator("#led")).to_have_class(p.evaluate("board.resource_load.state"))
@@ -142,7 +143,18 @@ class Browser(unittest.TestCase):
         self.snap("result")
         self.click("hospital")
         expect(p.locator("#panel")).to_contain_text("平均資源占用")
+        expect(p.locator(".impact.paired")).to_be_visible(timeout=60000)
+        expect(p.locator(".timeline i")).to_have_count(360)
+        self.assertTrue(p.evaluate("""() => [...document.querySelectorAll('.timeline i')].every(el =>
+            getComputedStyle(el).backgroundColor === getComputedStyle(el).color &&
+            el.getBoundingClientRect().height >= 12 && el.getBoundingClientRect().width > 0)"""))
+        self.assertEqual(p.evaluate("JSON.parse(localStorage['reaper.v1.records'])[0].comparison.ambulance"), 4)
+        self.assertNotRegex(p.locator(".impact").inner_text(), "NaN|Infinity|undefined")
         self.snap("hospital")
+        p.set_viewport_size({"width": 1280, "height": 720})
+        p.locator(".impact summary").click()
+        self.assertTrue(p.evaluate("document.querySelector('#panel').scrollWidth <= document.querySelector('#panel').clientWidth"))
+        self.snap("metrics")
         self.click("performance")
         expect(p.locator("#panel")).to_contain_text("普攻命中率")
         self.assertTrue(
@@ -165,6 +177,26 @@ class Browser(unittest.TestCase):
         self.click("record-0")
         expect(p.locator("#panel")).to_contain_text("命運召喚")
         self.assertFalse(self.errors, self.errors[:3])
+
+    def test_hospital_report_handles_missing_samples_and_zero_baselines(self):
+        results = self.page.evaluate("""async () => {
+          const {hospitalPage} = await import('/ui/report.js');
+          const s = {stats:{discharged:1, utilization:{beds:45}}};
+          const panel = document.createElement('section');
+          panel.innerHTML = hospitalPage(s, {}, false);
+          const missing = panel.querySelectorAll('.timeline,.paired').length;
+          s.comparison = {discharged:0, timeline:'G', duration:{}, utilization:{beds:40}};
+          panel.innerHTML = hospitalPage(s, {}, false);
+          const differences = [...panel.querySelectorAll('.metric:not(.head)')]
+            .map(el => el.lastElementChild.textContent);
+          document.body.append(panel);
+          const height = panel.querySelector('.timeline i').getBoundingClientRect().height;
+          panel.remove();
+          return [missing, differences[0], differences.includes('+5 百分點'), panel.textContent, height];
+        }""")
+        self.assertEqual(results[:3], [0, "+1", True])
+        self.assertNotRegex(results[3], "NaN|Infinity|undefined")
+        self.assertGreaterEqual(results[4], 12)
 
     def test_controls(self):
         p = self.page
