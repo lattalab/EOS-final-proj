@@ -4,7 +4,8 @@ import math
 
 from game.adapter.hospital import config
 from game.core import movement as geo
-from game.core.scenario import Director, S
+from game.core.scenario import Director, S, STORY
+from game.core.briefing import Briefing
 
 B = config("balance")
 B["sweep"]["range"] = B["attack"]["range"] * B["sweep"]["scale"]
@@ -71,6 +72,7 @@ class Engine:
         self.triggers = self.successes = self.warning = 0
         self.origin_ms = 0
         self.director = Director(hospital, seed, chapter) if hospital else None
+        self.brief = Briefing(self.director, STORY[chapter - 1]) if chapter else None
         if self.director:
             self.origin_ms = hospital.state["clock_ms"]
             if mode == "lab":
@@ -364,6 +366,13 @@ class Engine:
     def advance(self, until):
         if self.ended or self.paused:
             return
+        if self.brief:
+            if self.brief.ready:
+                if self.brief.index < self.brief.seek and not self.brief.error:
+                    self.brief.next()
+                return
+            if self.brief.index < self.brief.seek:
+                until = self.t + 1
         if self.mode in ("exam", "lab"):
             until = min(until, B["round"])
         # Split at all rule boundaries, even when a delayed frame spans several.
@@ -429,7 +438,12 @@ class Engine:
                 self.note("awaken", DIALOGUE["awaken"])
             if self.director and now >= (self.director.tick + 1) / 4:
                 state = self.director.step(self)
-                if not self.chapter:
+                if self.brief:
+                    self.brief.elapsed += 0.25
+                    self.brief.observe(state)
+                    if self.brief.ready:
+                        return
+                else:
                     self.sync(state)
             if self.power and self.director:
                 self.passive()
@@ -455,6 +469,7 @@ class Engine:
             "mode": self.mode,
             "seed": self.seed,
             "chapter": self.chapter,
+            "brief": self.brief.snapshot() if self.brief else None,
             "t": self.t,
             "ended": self.ended,
             "phase": self.director.phase if self.director else "",

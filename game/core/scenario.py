@@ -39,9 +39,7 @@ class Director:
             hospital.present("arrivals", 0)
             hospital.present("speed", S["storySpeed"])
             hospital.present("run")
-            events = STORY[chapter - 1][4] if len(STORY[chapter - 1]) > 4 else []
-            self.plan = [(t, event, None) for t, event in events]
-            self.phase = STORY[chapter - 1][0]
+            self.phase = STORY[chapter - 1]["title"]
         else:
             hospital.call(
                 "RESOURCES", *(S[k] for k in ["nurses", "doctors", "er", "stations", "beds", "carts"])
@@ -98,18 +96,6 @@ class Director:
             game.note(kind, value)
         elif kind == "king":
             game.gift(value)
-        elif self.chapter:
-            h.present("incident", event=kind)
-            game.note(
-                kind,
-                {
-                    "bell": "現場按鈴",
-                    "ambulance": "救護車抵達",
-                    "crisis": "留觀異常通報",
-                    "batch": "新增五位到院",
-                    "burst": "突發到院開始",
-                }[kind],
-            )
         elif kind == "arrival":
             h.refresh("EXPERIMENT", "arrival", *value)
             return True
@@ -209,8 +195,7 @@ class Director:
                 game.note(kind, e["message"])
         load = s["resource_load"]
         if self.metrics:
-            if self.tick < 720:
-                self.metrics.sample(s)
+            self.metrics.sample(s)
             a,b,c = self.metrics.baseline
         else:
             a=b=c=0

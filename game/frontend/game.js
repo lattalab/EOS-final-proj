@@ -18,6 +18,7 @@ import {
   sound
 } from './effects.js';
 
+import {lessonHTML,highlight} from './briefing.js';
 import {art, replacements, narrator} from './art.js';
 import {performancePage, hospitalPage} from './report.js';
 $('#portrait').innerHTML = art('king','戴著歪皇冠、懶洋洋地靠在桌上的死神大王') + '<strong>✦　死神大王　✦</strong><small>THE GRIM REAPER KING</small>';
@@ -97,7 +98,7 @@ const lights = {
   RED: '高負載'
 };
 const narratorUI = narrator(() => prefs);
-let dialogue, power = "disturb", endTimer, lastLine = "";
+let dialogue, power = 'disturb', endTimer, narrationKey = '', autoAt = 0;
 const symbols = {
   attack: '☾',
   sweep: '✧',
@@ -110,6 +111,7 @@ let b, story, scenarios, ws, g, board, selected = '',
   lastFx = 0,
   context = '',
   auto = false;
+let showExam=false;
 let prevBoard, lastHud = 0,
   lastLog = -1;
 let toastTimer, page = '',
@@ -333,7 +335,7 @@ function history() {
 }
 
 function chapters() {
-  open('死神大王的簡報', story.map(([title], i) => button('chapter-' + (i + 1), `0${i+1}　${title}`, 'row')).join('') +
+  open('死神大王的簡報', story.map(({title}, i) => button('chapter-' + (i + 1), `0${i+1}　${title}`, 'row')).join('') +
     button('playAll', '自動播放', 'prime') + button('back', '返回'));
 }
 
@@ -380,11 +382,21 @@ const handlers = {
     auto = true;
     start('story', 1);
   },
-  next: () => g.chapter === 8 ? leave() : start('story', g.chapter + 1),
-  prev: () => start('story', Math.max(1, g.chapter - 1)),
-  replay: () => start('story', g.chapter),
+  next: () => {
+    if (!g.brief?.ready) return;
+    autoAt=0;
+    if (g.brief.index+1<story[g.chapter-1].steps.length) send('next');
+    else handlers.skipChapter();
+  },
+  skipChapter: () => {
+    if (g.chapter===8) { leave(); showExam = true; }
+    else start('story',g.chapter+1);
+  },
+  prev: () => g.brief.index ? send('prev') : start('story',Math.max(1,g.chapter-1)),
+  replay: () => send('replay'),
   auto: () => {
     auto = !auto;
+    autoAt = performance.now()+4200;
     context = '';
   },
   restart: () => open('重新考核？', '<p>本局進度將清除。</p>' + button('back','取消並繼續') + button('begin','確定重新考核','prime')),
@@ -476,20 +488,21 @@ function tools() {
 }
 
 function sidebar() {
-  const version = [g.mode, g.step, g.chapter, auto, JSON.stringify(g.tools)].join('-');
+  const version = [g.mode, g.step, g.chapter, auto, g.brief?.index, g.brief?.ready, g.brief?.seek, board?.simulation.speed, JSON.stringify(g.tools)].join('-');
   if (context === version) return;
   context = version;
   $('#tray').hidden = !!g.chapter;
   $('#storybar').hidden = !g.chapter;
   if (g.chapter) {
-    const [title, voice, info] = story[g.chapter - 1];
-    $('#context').innerHTML =
-      `<small>CHAPTER　0${g.chapter}</small><h3>${title}</h3><p class="voice">「${voice}」</p><p>${info}</p>`;
-    $('#storybar').innerHTML = button('prev', '上一章') + button('replay', '重播') + button('next', g.chapter === 8 ?
-        '結束' : '下一章', 'prime') +
-      button('brief', '章節選擇') + button('auto', auto ? '自動播放 ✓' : '自動播放') +
-      `<select aria-label="簡報速度" id="speed">${[1,2,4].map(n=>`<option value="${n}" ${board.simulation.speed===n?'selected':''}>${n}×</option>`).join('')}</select>` +
-      button('home', '跳過簡報') + button('exit', '退出');
+    const {side,controls,line} = lessonHTML(g,story,board.simulation.speed,button,quote,auto);
+    $('#context').innerHTML=side;
+    $('#storybar').innerHTML=controls;
+    const id = g.id + '/' + g.brief.index;
+    if (g.brief.ready && g.brief.index>=g.brief.seek && narrationKey!==id) {
+      narratorUI.speak(line);
+      narrationKey=id;
+      autoAt=performance.now()+4200;
+    }
   } else {
     $('#context').innerHTML = g.mode === 'tutorial' ? lesson() : g.mode === 'practice' ? tools() : g.mode==='lab'?button('practice','返回假人訓練'):'';
     $('#abilities').innerHTML = actions.map(a => {
@@ -597,13 +610,14 @@ function paint() {
     posture: 'standing'
   }));
   const body = $('.grim-reaper');
+  const paused = g.paused || !!g.brief?.ready;
   const dummyKey = g.mode + '-' + g.tools.count;
-  if ((!board && floor.dataset.dummies !== dummyKey) || board !== prevBoard || (!body && !g.chapter) || (last && last[0] > lastFx) || (board && board.paused !== g.paused)) {
+  if ((!board && floor.dataset.dummies !== dummyKey) || board !== prevBoard || (!body && !g.chapter) || (last && last[0] > lastFx) || (board && board.paused !== paused)) {
     floor.dataset.dummies = dummyKey;
     prevBoard = board;
     if (board) {
       board.controller = controller;
-      board.paused = g.paused;
+      board.paused = paused;
     }
     renderer.update({
       staff: [],
@@ -620,7 +634,7 @@ function paint() {
       controller,
       simulation: {
         ...sim,
-        running: !g.paused
+        running: !paused
       },
       clock_ms: board?.clock_ms || sim.clock_ms
     });
@@ -631,20 +645,18 @@ function paint() {
     body.dataset.direction = controller.direction;
   }
   if (selected && !renderer.casePosition(selected)) select('');
-  if (g.chapter && prefs.focus && !chapterPending && (g.chapter !== 5 || g.t > 1.3)) {
-    const target = board.presentation.result.patient_code || board.patients.find(p => p.location.startsWith(story[g
-      .chapter - 1][3]))?.code;
-    if (target && g.chapter !== 8 && renderer.casePosition(target)) {
-      select(target);
-      chapterPending = true;
-    }
+  if (g.chapter && chapterPending!==g.brief.index+'/'+g.brief.ready) {
+    chapterPending = g.brief.index+'/'+g.brief.ready;
+    selected = highlight(g,board,floor,renderer,prefs.focus);
+    $('#unfollow').hidden=!selected;
+    $('#unfollow').textContent = '追蹤 ' + selected + '　× 全景';
   }
   for (const [seq, , kind, text] of [...g.logs, ...g.effects]) {
     if (seq <= lastFx) continue;
     audio(kind);
     if (['king', 'awaken', 'ambulance', 'bell', 'crisis'].includes(kind)) hint(text);
     if (kind === 'king' || kind === 'awaken') {
-      lastLine = text;
+
       $('#line').innerHTML = quote(text,kind==='awaken'?'smug':'laughing');
       narratorUI.speak(text);
     }
@@ -690,6 +702,7 @@ function receive(data) {
       arena.hidden = true;
     }
     if (data.error && !panel.open) open('無法繼續', data.error + button('home', '返回主選單'));
+    if (showExam) {showExam=false;exam();}
     $('#best').textContent = '個人最佳　' + best().toString().padStart(4, '0');
     return;
   }
@@ -707,6 +720,7 @@ function receive(data) {
     selected = '';
     chapterPending = false;
     $('#unfollow').hidden = true;
+    document.querySelectorAll('.lit').forEach(el => el.classList.remove('lit'));
     renderer.setCase('', new Set(), 'overview');
     home.hidden = true;
     arena.hidden = false;
@@ -737,7 +751,7 @@ function receive(data) {
     lastHud = now;
   }
   paint();
-  if (g.chapter && auto && !g.paused && !panel.open && !pending && g.t >= scenarios.chapterSeconds) handlers.next();
+  if (g.chapter && auto && !g.paused && !panel.open && !pending && g.brief.ready && autoAt && performance.now()>=autoAt) handlers.next();
 }
 
 function connect() {
@@ -758,7 +772,7 @@ let lastDraw = 0,
 
 function frame(now) {
   if (g && !g.ended && !g.paused && now - lastDraw > (prefs.smooth?30:65)) {
-    draw(g, b, prefs, input, hover);
+    draw(g, b, prefs, input, hover, board);
     lastDraw = now;
   }
   frames++;

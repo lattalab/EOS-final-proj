@@ -1,3 +1,4 @@
+import {routeHint} from './briefing.js';
 // Procedural sound and score. No audio assets or network requests.
 let ctx, beat = 0;
 export function sound(settings, awakened) {
@@ -93,9 +94,13 @@ export function overlay(floor) {
     c.fillStyle = color;
     c.fillText(s, x, y - offset);
   }
-  return (g, b, settings, input, hover) => {
+  return (g, b, settings, input, hover, board) => {
     c.clearRect(0, 0, 1600, 1000);
-    if (!g || g.chapter || g.ended) return;
+    if (!g || g.ended) return;
+    if (g.chapter) {
+      routeHint(c,board,g.brief.focus);
+      return;
+    }
     const range = b.attack.range * (g.buff.zone ? b.zone.attack.scale : 1);
     if (g.buff.zone) ring(g.pos, range, '#f580ee', true);
     if (g.buff.empower) ring(g.pos, 5, '#ffd16f', true);

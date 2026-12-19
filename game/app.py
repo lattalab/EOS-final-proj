@@ -88,7 +88,13 @@ class Session:
         g = self.game
         if not g or g.ended or m.get("id") != self.id:
             return
-        if action == "pause":
+        if g.brief and not g.paused and action == "next":
+            g.brief.next()
+        elif g.brief and not g.paused and action in ("prev", "replay"):
+            seek = max(0, g.brief.index - int(action == "prev"))
+            self.start("story", g.chapter)
+            self.game.brief.seek = seek
+        elif action == "pause":
             g.paused = m.get("value") is True
             g.path.clear()
             g.held = 0
@@ -206,7 +212,8 @@ async def play(ws: WebSocket):
                     version = (session.id, g.director.version)
                     packet["board"] = board(session.hospital.state)
             await ws.send_text(json.dumps(packet, ensure_ascii=False, separators=(",", ":")))
-            await asyncio.sleep(0.04 if g and not g.ended and not g.paused else 0.15)
+            idle = not g or g.ended or g.paused or (g.brief and g.brief.ready)
+            await asyncio.sleep(0.15 if idle else 0.04)
     except (WebSocketDisconnect, OSError):
         pass
     finally:

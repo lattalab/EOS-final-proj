@@ -1,0 +1,116 @@
+"""Stop a presentation only on an observed Core state, never on speech completion."""
+
+from game.adapter.hospital import Rejected
+
+
+class Briefing:
+    def __init__(self, director, chapter):
+        self.director = director
+        self.steps = chapter["steps"]
+        self.index = self.seek = 0
+        self.ready = True
+        self.focus = {}
+        self.error = ""
+        self.elapsed = 0
+        self.original = None
+
+    def next(self):
+        if not self.ready or self.index + 1 >= len(self.steps):
+            return
+        self.index += 1
+        self.elapsed = 0
+        self.ready = False
+        self.focus = {}
+        self.error = ""
+        h = self.director.h
+        _, _, *incident = self.steps[self.index]
+        if incident:
+            value = 0
+            if incident[0] == "review":
+                value = next((p["id"] for p in h.state["patients"]
+                              if p["observation"]["active"] and not p["emergency_state"]), 0)
+            try:
+                h.present("incident", value, incident[0])
+                self.director.version += 1
+            except Rejected as error:
+                self.error = "事件未成立 · " + str(error)
+                self.ready = True
+        if not self.error:
+            self.observe(h.state)
+
+    def observe(self, s):
+        if self.ready:
+            return
+        kind, *args = self.steps[self.index][0].split(":")
+        people = s["patients"]
+        queue = s["clinic_schedule"]["queues"]["general"]
+        tasks = s["tasks"]
+        lamp = s["resource_load"]["state"]
+        ambulance = next((p for p in people if p["ambulance"]), None)
+        found = None
+        task = None
+        match = False
+        if kind in ("patient", "posture"):
+            key = "status" if kind == "patient" else "posture"
+            found = next((p for p in people if p[key] == args[0] and
+                          (kind != "posture" or p["status"] == "waiting")), None)
+        elif kind == "lying":
+            found = next((p for p in people if p["posture"] == "lying" and
+                          p["status"] in ("wait_er", "waiting") and p["trolley"]), None)
+        elif kind == "queue" or kind == "priority" and args:
+            row = next((r for r in queue if r["level"] == (int(args[0]) if kind=="queue" else 5)
+                        and (kind=="queue" or r["effective_priority"] == int(args[0]))), None)
+            if row:
+                found = next(p for p in people if p["id"] == row["patient_id"])
+        elif kind == "priority":
+            match = len(queue) > 1 and queue[0]["level"] == 2 and queue[-1]["level"] == 5
+        elif kind == "called":
+            found = next((p for p in people if p["initial_level"] == 2 and p["status"] in ("called","consulting")), None)
+        elif kind == "resource":
+            match = any(r["location"] == args[0] for r in s["resources"])
+            self.focus["resource"] = args[0]
+        elif kind == "departed":
+            found = next((p for p in people if p["status"] == "discharged"), None)
+            match = bool(s["care_archive"])
+        elif kind == "task":
+            task = next((t for t in tasks if t["kind"]==args[0] and
+                         (t["status"]==args[1] if args[1]!="any" else t["status"]!="done")), None)
+            if task and args[1]=="returning":
+                self.original = task["id"]
+        elif kind in ("preempt", "resume"):
+            stages = ("suspended",) if kind=="preempt" else ("resuming","returning","done")
+            task = next((t for t in tasks if t["id"]==self.original and t["status"] in stages
+                         and (kind=="preempt" or s["performance"]["resumed"])), None)
+        elif kind == "ambulance":
+            found = ambulance
+        elif kind == "reception" and ambulance:
+            task = next((t for t in tasks if t["id"]==ambulance.get("reception_task_id") and
+                         t["status"] in ("en_route","arrived","picked_up")),None)
+        elif kind == "emergency" and ambulance and ambulance["ambulance_triaged"] and ambulance["initial_level"]==1:
+            found = ambulance
+        elif kind in ("procedure","aftercare") and ambulance:
+            if ambulance["status"] in ("bed","recovery","discharged") or (
+                    kind=="procedure" and ambulance["status"]=="surgery"):
+                found = ambulance
+        elif kind == "review":
+            found = next((p for p in people if p["follow_up"]),None)
+        elif kind == "load":
+            match = lamp == args[0]
+            self.focus["resource"] = "led"
+        elif kind == "drain":
+            match = not s["simulation"]["auto_arrivals"] and s["simulation"]["burst_spawned"] >= 12
+        elif kind == "recover":
+            match = lamp != "RED"
+        if task:
+            self.focus.update(task=task["id"], nurse=task["nurse"] or task["suspended_nurse"],
+                              code=task["patient"], resource=task.get("destination") or task["location"],
+                              stage=task["status"], remaining=task["remaining_ms"])
+        if found:
+            self.focus.update(code=found["code"],resource=found["location"],stage=found["status"])
+        self.ready = bool(match or task or found)
+        if not self.ready and self.elapsed >= 200:
+            self.error = "這次尚未觀察到指定狀態，可重播或跳過。"
+            self.ready = True
+
+    def snapshot(self):
+        return dict(index=self.index,ready=self.ready,focus=self.focus,error=self.error,seek=self.seek)

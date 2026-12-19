@@ -792,3 +792,7 @@ aside .quote .art { width:3em }
   .powers,.capacity { grid-template-columns:1fr }
   .counters { grid-template-columns:repeat(2,1fr) }
 }
+#floor .lit,#led.lit { outline:3px solid #ffdc72; box-shadow:0 0 15px #ffdb6299 }
+#storybar { flex-wrap:wrap; gap:.65em }
+#storybar button { padding:.45em .75em }
+#context .quote { margin-top:.7em }
