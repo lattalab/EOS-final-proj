@@ -1,0 +1,208 @@
+import unittest
+from types import SimpleNamespace
+
+from game.core.engine import B, Engine, rank
+from game.core.movement import advance, blink, clamp, distance, legal, route
+
+
+class Rules(unittest.TestCase):
+    def setUp(self):
+        self.g = Engine("practice")
+
+    def test_routes_and_blink(self):
+        start, other = (32, 25), (50, 25)
+        self.assertEqual(route(start, other), [(32, 42), (32, 49), (50, 49), (50, 42), other])
+        self.assertEqual(route(start, other, True), [other])
+        self.assertLess(blink(start, other, 60)[0], 42)
+        self.assertEqual(blink(start, other, 60, True), other)
+        self.assertLessEqual(distance(start, blink(start, (500, 25), 26, True)), 26.00001)
+        self.assertEqual(blink(start, (-1, -1), 99, True), (3, 6))
+        path = route((88, 89), (30, 90))
+        self.assertIn((78.5, 89), path)
+        self.assertIn((78.5, 49), path)
+        pos = (88, 89)
+        while path:
+            pos = advance(pos, path, 1)
+            self.assertEqual(legal(pos)[0], pos)
+        self.assertEqual(clamp((500, 400)), (97, 96))
+
+    def test_attack_timeline_hold_and_release(self):
+        g = self.g
+        g.input("attack", [12, 49])
+        self.assertFalse(g.input("attack", [12, 49]))
+        g.input("move", [35, 49])
+        g.advance(0.59)
+        self.assertEqual(g.marks, {})
+        self.assertEqual(g.pos, (18, 49))
+        g.advance(0.61)
+        self.assertEqual(g.marks, {1: 1, 3: 1})  # both left targets, not the one behind
+        g.advance(1.4)
+        self.assertEqual(g.pos, (18, 49))
+        for t in [2, 2.5, 2.9, 3.1]:
+            g.advance(t)
+            g.input("hold", [13, 49])
+        self.assertEqual(g.used["attack"], 1)  # lost input lease cannot resume by itself
+        g.input("attack", [13, 49])
+        for tick in range(32, 65):
+            g.advance(tick / 10)
+            g.input("hold", [13, 49])
+        self.assertEqual(g.used["attack"], 3)
+        g.input("release")
+        g.advance(10)
+        self.assertEqual(g.used["attack"], 3)
+
+    def test_buffs_cost_expiry_and_limit(self):
+        g = self.g
+        g.tool("threshold", 5)
+        for action in ["zone", "empower", "sweep"]:
+            self.assertTrue(g.input(action))
+            self.assertFalse(g.input(action))
+        self.assertEqual(g.ep, 35)
+        self.assertIn("empower", g.buff)
+        g.input("attack", [12, 49])
+        g.input("release")
+        g.advance(0.19)
+        self.assertEqual(g.marks[1], 1)
+        g.advance(0.2)
+        self.assertEqual(g.marks[1], 4)
+        self.assertNotIn("empower", g.buff)
+        self.assertEqual((g.lock, g.cd["attack"]), (0.5, 1))
+        g.advance(8)
+        self.assertFalse(g.buff)
+        self.assertAlmostEqual(g.ep, 59)
+        for t in (40, 80):
+            g.advance(t)
+            self.assertTrue(g.input("zone"))
+        g.advance(120)
+        self.assertFalse(g.input("zone"))
+        self.assertEqual(g.used["zone"], 3)
+        self.assertEqual(g.ep, 100)
+        g.ep = 9
+        self.assertFalse(g.input("blink", [23, 49]))
+        self.assertEqual(g.cd["blink"], 0)
+        g.gift(2)
+        self.assertTrue(g.input("blink", [23, 49]))
+        self.assertEqual(g.ep, 4)
+        g.advance(131)
+        self.assertFalse(g.buff)
+
+    def test_invalid_landing_and_attack_during_blink(self):
+        g = self.g
+        for target in (None, [0], [float("nan"), 0], g.pos):
+            self.assertFalse(g.input("blink", target))
+        self.assertEqual((g.ep, g.used["blink"]), (100, 0))
+        g.input("attack", [12, 49])
+        g.input("blink", [94, 49])
+        g.advance(0.6)
+        self.assertEqual(g.marks[1], 1)
+        self.assertAlmostEqual(distance((18, 49), g.pos), 26)
+        g.advance(1.51)
+        self.assertNotIn("blink", g.buff)
+
+    def test_pending_and_scoring_once(self):
+        for level, (limit, base, bonus) in enumerate(B["levels"], 1):
+            g = Engine("exam")
+            g.director = SimpleNamespace(h=SimpleNamespace(challenge=lambda i: 123))
+            p = {
+                "id": 1,
+                "code": "S01",
+                "location": "A",
+                "seat": 1,
+                "simulated": True,
+                "auto_managed": True,
+                "needs_er": False,
+                "level": 3,
+                "initial_level": 0,
+                "status": "triage",
+                "ambulance": False,
+                "emergency_state": "",
+            }
+            state = {"tasks": [], "patients": [p]}
+            g.sync(state)
+            self.assertFalse(g.mark(1, 1, False))
+            self.assertTrue(g.mark(1, 3, True))
+            self.assertFalse(g.mark(1, 1, True))
+            self.assertEqual(g.marks[1], 1)
+            self.assertFalse(g.score)
+            p.update(initial_level=level, status="waiting")
+            g.sync(state)
+            g.sync(state)
+            self.assertEqual(g.marks[1], 1)
+            for _ in range(limit - 1):
+                g.mark(1, 1, True)
+            self.assertEqual(g.score, base)
+            self.assertEqual(g.active[1], (123, 15))
+            state["tasks"] = [{"id": 123, "status": "done", "handoff": False}]
+            g.sync(state)
+            self.assertFalse(g.mark(1, limit, True))
+            self.assertNotIn(1, g.marks)
+            g.t = 11
+            g.mark(1, limit, True)
+            self.assertEqual(g.score, base)
+            state["tasks"][0]["status"] = "assigned"
+            g.t = 26
+            g.sync(state)
+            self.assertEqual(g.score, base + bonus)
+            g.t = 40
+            g.mark(1, limit, True)
+            g.t = 56
+            g.sync(state)
+            self.assertEqual(g.score, base + bonus)
+            g.t = 70
+            g.mark(1, 1, True)
+            p["status"] = "discharged"
+            g.sync(state)
+            self.assertFalse(g.targets or g.marks or g.shields)
+
+    def test_final_phase_and_freeze(self):
+        g = Engine("exam")
+        g.advance(149.9)
+        self.assertFalse(g.phantom)
+        g.input("zone")
+        g.advance(150.15)
+        self.assertTrue(g.phantom)
+        self.assertIn("zone", g.buff)
+        self.assertEqual(g.used["zone"], 1)
+        g.advance(179.8)
+        g.points[9] = {"code": "S09", "level": 4, "base": 50, "bonus": 0}
+        g.score = 50
+        g.active[9] = (456, 180.0)
+        g.input("attack", [13, 49])
+        g.advance(181)
+        self.assertEqual(g.t, 180)
+        self.assertEqual(sum(k == "awaken" for _, _, k, _ in g.logs), 1)
+        self.assertTrue(g.ended)
+        self.assertFalse(g.phantom or g.swing or g.buff or g.marks)
+        self.assertFalse(g.input("attack", [20, 30]))
+        self.assertFalse(g.input("zone"))
+        g.advance(300)
+        g.award(9, "bonus")
+        self.assertEqual(g.score, 50)
+        self.assertEqual(g.outcomes, [[9, 456, "unfinished", 180]])
+        self.assertEqual(
+            [rank(n)[0] for n in (0, 49, 50, 149, 150, 300, 500, 799, 800)],
+            ["D", "D", "C", "C", "B", "A", "S", "S", "SS"],
+        )
+
+    def test_tutorial_and_isolation(self):
+        g = Engine("tutorial")
+        g.input("move", [16, 49])
+        g.advance(0.5)
+        for t in [1.2, 2.8]:
+            g.input("attack", [13, 49])
+            g.input("release")
+            g.advance(t)
+            if t == 1.2:
+                g.advance(2.0)
+        self.assertEqual(g.step, 3)
+        for a in ("sweep", "empower", "blink", "zone", "energy", "phantom", "finish"):
+            self.assertTrue(g.input(a, [48, 49]))
+        self.assertEqual(g.mode, "practice")
+        g.tool("infinite", True)
+        fresh = Engine("exam")
+        self.assertFalse(fresh.tools["infinite"])
+        self.assertFalse(fresh.input("tool", "phantom", True))
+        self.assertFalse(fresh.phantom)
+        g = Engine("tutorial")
+        g.input("skip")
+        self.assertEqual(g.mode, "practice")

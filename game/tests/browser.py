@@ -1,0 +1,223 @@
+"""Playwright acceptance against the normal launcher and the real monotonic clock."""
+
+import os
+import socket
+import subprocess
+import sys
+import time
+import unittest
+from pathlib import Path
+
+from playwright.sync_api import expect, sync_playwright
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+class Browser(unittest.TestCase):
+    def setUp(self):
+        self.process = subprocess.Popen(
+            [sys.executable, "-m", "game.app"], cwd=ROOT, stdout=subprocess.PIPE, text=True
+        )
+        self.addCleanup(self.stop)
+        url = self.process.stdout.readline().split("http://")[1].split()[0]
+        self.port = int(url.split(":")[-1])
+        self.pw = sync_playwright().start()
+        self.addCleanup(self.pw.stop)
+        self.browser = self.pw.chromium.launch()
+        self.addCleanup(self.browser.close)
+        self.page = p = self.browser.new_page(viewport={"width": 1366, "height": 768})
+        self.errors = []
+        p.on("pageerror", lambda e: self.errors.append(str(e)))
+        p.on("console", lambda e: self.errors.append(e.text) if e.type == "error" else None)
+        p.set_default_timeout(7000)
+        p.add_init_script("""const Original=WebSocket;
+            window.WebSocket=class extends Original {
+              constructor(...args) {
+                super(...args);window.channel=this;
+                this.addEventListener('message',e=>{
+                  let data=JSON.parse(e.data);
+                  if(data.mode) window.state=data;
+                  if(data.board) window.board=data.board;
+                });
+              }
+            }""")
+        p.goto("http://" + url)
+        p.wait_for_function("window.state?.mode==='menu'")
+
+    def stop(self):
+        self.process.terminate()
+        self.process.wait(8)
+        self.process.stdout.close()
+        if hasattr(self, "port"):
+            with socket.socket() as sock:
+                self.assertNotEqual(sock.connect_ex(("127.0.0.1", self.port)), 0)
+
+    def click(self, action):
+        self.page.locator(f'[data-do="{action}"]:visible').first.click()
+
+    def wait(self, condition, timeout=7000):
+        self.page.wait_for_function(condition, timeout=timeout)
+
+    def snap(self, name):
+        if os.getenv("GAME_CAPTURE"):
+            directory = ROOT / "game/.test_artifacts"
+            directory.mkdir(exist_ok=True)
+            self.page.screenshot(path=directory / f"{name}.png")
+
+    def test_real_round(self):
+        p = self.page
+        self.snap("menu")
+        self.click("exam")
+        p.fill("#seed", "43")
+        start = time.monotonic()
+        self.click("begin")
+        self.wait("state.mode==='exam' && state.t>0.5")
+        self.assertEqual(p.evaluate("state.seed"), 43)
+        self.snap("exam")
+        expect(p.locator("#load")).to_contain_text("人")
+        expect(p.locator("#led")).to_have_class(p.evaluate("board.resource_load.state"))
+        self.assertFalse(self.errors, self.errors[:3])
+        self.wait("state.t>=22", 30000)
+        box = p.locator("#floor").bounding_box()
+        p.mouse.click(box["x"] + box["width"] * 0.12, box["y"] + box["height"] * 0.34, button="right")
+        self.wait("state.pos[1]<36")
+        p.mouse.move(box["x"] + box["width"] * 0.08, box["y"] + box["height"] * 0.23)
+        p.keyboard.press("r")
+        p.keyboard.press("w")
+        p.keyboard.press("q")
+        p.keyboard.down("Space")
+        self.wait("state.used.attack>=4")
+        p.keyboard.up("Space")
+        p.evaluate("channel.close()")
+        self.wait("channel.readyState===1 && state.t>=28", 10000)
+        self.snap("rush")
+        self.wait("state.phantom", 140000)
+        self.snap("final")
+        self.wait("state.ended", 40000)
+        print("Round seconds", time.monotonic() - start, p.evaluate("state.stats"), flush=True)
+        self.assertEqual(p.evaluate("state.t"), 180)
+        print("Score", p.evaluate("state.score"))
+        self.assertEqual(
+            p.evaluate("state.score"),
+            p.evaluate("Object.values(state.points).reduce((s,r)=>s+r.base+r.bonus,0)"),
+        )
+        self.assertNotEqual(p.evaluate("state.used.zone"), 0)
+        self.assertEqual(p.evaluate("state.stats.ambulance"), 4)
+        expect(p.locator("#panel")).to_contain_text("考核結算")
+        self.snap("result")
+        self.click("begin")
+        self.wait("!state.ended && state.t<3")
+        self.assertEqual(p.evaluate("state.used.attack"), 0)
+        self.assertEqual(p.evaluate("state.score"), 0)
+        p.keyboard.press("Escape")
+        self.click("exit")
+        self.click("home")
+        self.wait("state.mode==='menu'")
+        self.click("history")
+        expect(p.locator("#panel")).to_contain_text("#43")
+        self.assertFalse(self.errors, self.errors[:3])
+
+    def test_controls(self):
+        p = self.page
+        self.click("about")
+        self.click("back")
+        self.click("training")
+        self.click("practice")
+        self.wait("state.mode==='practice'")
+        self.snap("practice")
+        p.locator('[data-case-actor="T1"]').click()
+        expect(p.locator("#unfollow")).to_be_visible()
+        self.assertEqual(p.evaluate("state.used.attack"), 0)
+        self.click("overview")
+        p.keyboard.down("Space")
+        self.wait("state.used.attack===2")
+        p.evaluate("window.dispatchEvent(new Event('blur'))")
+        p.wait_for_timeout(3200)
+        p.keyboard.up("Space")
+        self.assertEqual(p.evaluate("state.used.attack"), 2)
+        self.assertEqual(p.evaluate("scrollY"), 0)
+        p.keyboard.press("Escape")
+        self.click("settings")
+        self.snap("settings")
+        self.click("bind-attack")
+        p.keyboard.press("q")
+        expect(p.locator("#warning")).to_contain_text("已被使用")
+        p.keyboard.press("Tab")
+        expect(p.locator("#warning")).to_contain_text("保留")
+        p.keyboard.press("a")
+        self.click("bind-blink")
+        p.keyboard.press("x")
+        p.locator("[data-pref=normal]").check()
+        self.click("back")
+        self.wait("!state.paused")
+        expect(p.locator("#abilities")).to_contain_text("A")
+        expect(p.locator("#controls")).to_contain_text("A 揮刀")
+        p.keyboard.press("Space")
+        p.wait_for_timeout(200)
+        self.assertEqual(p.evaluate("state.used.attack"), 2)
+        p.keyboard.press("a")
+        self.wait("state.used.attack===3")
+        p.keyboard.press("x")
+        p.locator('[data-case-actor="T1"]').click()
+        self.wait("state.used.blink===1")
+        expect(p.locator("#unfollow")).to_be_hidden()
+        self.assertEqual(p.evaluate("state.used.attack"), 3)
+        p.keyboard.press("x")
+        p.keyboard.press("Escape")
+        expect(p.locator("#panel")).to_be_hidden()
+        p.locator("[data-tool=instant]").check()
+        self.wait("state.tools.instant")
+        p.keyboard.down("q")
+        p.keyboard.down("q")
+        p.keyboard.up("q")
+        self.wait("state.used.sweep===1")
+        self.click("menu")
+        self.click("exit")
+        self.wait("state.mode==='menu'")
+        p.reload()
+        self.wait("window.state?.mode==='menu'")
+        self.click("training")
+        self.click("tutorial")
+        self.wait("state.mode==='tutorial'")
+        box = p.locator("#floor").bounding_box()
+        p.mouse.click(box["x"] + box["width"] * 0.16, box["y"] + box["height"] * 0.49, button="right")
+        self.wait("state.step===1")
+        expect(p.locator("#context")).to_contain_text("A 揮刀")
+        self.snap("tutorial")
+        self.click("skip")
+        self.wait("state.mode==='practice'")
+        self.assertEqual(p.evaluate("state.tools.instant"), False)
+        self.click("menu")
+        self.click("settings")
+        self.click("keys")
+        expect(p.locator("[data-do=bind-attack]")).to_have_text("Space")
+        self.click("reset")
+        self.click("back")
+        self.assertEqual(
+            p.evaluate("JSON.parse(localStorage['reaper.v1.settings']).keys.blink"), "KeyE"
+        )
+        self.assertFalse(self.errors, self.errors[:3])
+
+    def test_story(self):
+        p = self.page
+        self.click("brief")
+        self.click("chapter-1")
+        for i in range(1, 9):
+            self.wait(f"state.chapter==={i} && state.t>2")
+            self.assertEqual(p.evaluate("board.presentation.stage"), i)
+            if i == 3:
+                self.snap("story")
+                self.click("replay")
+                self.wait("state.t<2")
+                p.select_option("#speed", "4")
+                self.wait("board.simulation.speed===4")
+                self.click("auto")
+                self.click("auto")
+            if i == 8:
+                self.click("prev")
+                self.wait("state.chapter===7")
+                self.click("home")
+            else:
+                self.click("next")
+        self.wait("state.mode==='menu'")
+        self.assertFalse(self.errors, self.errors[:3])

@@ -1,0 +1,11 @@
+{
+  "round": 180, "awakening": 150, "challenge": 15, "shield": 10,
+  "energy": 100, "regen": 3, "walkSeconds": 5, "normalSpeed": 0.7, "finalSpeed": 1,
+  "levels": [[2,10,20],[2,20,40],[3,30,60],[4,50,100],[5,80,160]],
+  "ranks": [[0,"D","實習死神"],[50,"C","初級死神"],[150,"B","正式死神"],[300,"A","高級死神"],[500,"S","菁英死神"],[800,"SS","死神大王候選人"]],
+  "attack": {"cd":3, "windup":0.6, "recovery":0.8, "range":17, "arc":125, "marks":1},
+  "sweep": {"cd":8, "cost":15, "range":22, "marks":1},
+  "empower": {"cd":10, "cost":10, "duration":8, "bonus":1},
+  "blink": {"cd":10, "cost":10, "range":26, "duration":1.5, "speed":2},
+  "zone": {"cd":40, "cost":40, "duration":8, "limit":3, "attack":{"cd":1,"windup":0.2,"recovery":0.3,"scale":1.5,"marks":2}}
+}

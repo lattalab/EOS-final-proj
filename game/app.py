@@ -1,0 +1,202 @@
+"""Local PC launcher. Run from the repository with python -m game.app."""
+
+import asyncio
+import json
+import logging
+import secrets
+import socket
+import time
+from contextlib import asynccontextmanager, suppress
+from urllib.parse import urlsplit
+
+import uvicorn
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.staticfiles import StaticFiles
+from starlette.middleware.trustedhost import TrustedHostMiddleware
+
+from game.adapter.hospital import ROOT, Hospital, Rejected, board, build
+from game.core.engine import B, Engine
+from game.core.scenario import STORY, S
+
+WEB = ROOT.parent / "web"
+logger = logging.getLogger(__name__)
+
+
+class Session:
+    def __init__(self):
+        self.hospital = self.game = self.client = None
+        self.error = ""
+        self.id = ""
+        self.last = self.disconnected = time.monotonic()
+
+    def close(self):
+        if self.hospital:
+            self.hospital.close()
+        self.hospital = self.game = None
+        self.id = ""
+
+    def start(self, mode, chapter=0, seed=None):
+        if mode not in ("exam", "practice", "tutorial", "story"):
+            return
+        if mode == "story" and (type(chapter) != int or not 1 <= chapter <= len(STORY)):
+            return
+        if seed is None:
+            seed = secrets.randbelow(2147483647) + 1
+        if type(seed) != int or not 1 <= seed <= 2147483647:
+            return
+        self.close()
+        self.error = ""
+        if mode in ("exam", "story"):
+            self.hospital = Hospital()
+        self.game = Engine(mode, seed, self.hospital, chapter if mode == "story" else 0)
+        self.id = secrets.token_hex(12)
+        self.last = time.monotonic()
+
+    def tick(self):
+        now = time.monotonic()
+        dt, self.last = now - self.last, now
+        g = self.game
+        if not g:
+            return
+        if not self.client and now - self.disconnected > 60 and g.mode != "exam":
+            self.close()
+            return
+        if g.ended:
+            return
+        g.advance(g.t + dt)
+        if g.ended and self.hospital:
+            self.hospital.close()
+
+    def handle(self, m):
+        self.tick()
+        if not isinstance(m, dict):
+            return
+        action = m.get("action")
+        if not isinstance(action, str):
+            return
+        if action == "start":
+            self.start(m.get("mode"), m.get("chapter"), m.get("seed"))
+            return
+        if action == "menu":
+            self.error = ""
+            self.close()
+            return
+        g = self.game
+        if not g or g.ended or m.get("id") != self.id:
+            return
+        if action == "pause":
+            if g.mode != "exam":
+                g.paused = m.get("value") is True
+            g.held = 0
+        elif (
+            action == "speed" and g.chapter and type(m.get("value")) == int and m["value"] in (1, 2, 4)
+        ):
+            self.hospital.present("speed", m["value"])
+            g.director.version += 1
+        elif isinstance(m.get("point"), (list, str, type(None))):
+            g.input(action, m.get("point"), m.get("value"))
+
+    def safe(self, fn, *args):
+        try:
+            fn(*args)
+        except (OSError, ValueError, RuntimeError, Rejected):
+            logger.exception("Session stopped")
+            self.close()
+            self.error = "醫院連線中斷，請重新開始。"
+
+    async def run(self):
+        while True:
+            self.safe(self.tick)
+            await asyncio.sleep(0.025)
+
+
+session = Session()
+
+
+@asynccontextmanager
+async def lifespan(app):
+    task = asyncio.create_task(session.run())
+    try:
+        yield
+    finally:
+        task.cancel()
+        with suppress(asyncio.CancelledError):
+            await task
+        session.close()
+
+
+app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1"])
+app.mount("/ui", StaticFiles(directory=ROOT / "frontend"))
+
+
+@app.get("/")
+def index():
+    # Reuse the original floor DOM and its JS renderer without editing the dashboard.
+    html = (WEB / "dashboard.html").read_text(encoding="utf8")
+    floor = html[html.index('<div id="floor"') : html.index('<output id="simulation-hud"')].rstrip()
+    floor = floor.rsplit("</div>", 1)[0]
+    return HTMLResponse(
+        (ROOT / "frontend/index.html").read_text(encoding="utf8").replace("<!--FLOOR-->", floor)
+    )
+
+
+@app.get("/eos/{file}")
+def asset(file: str):
+    if file in ("floor.js", "shared.js", "dashboard.css", "style.css"):
+        return FileResponse(WEB / file)
+    return HTMLResponse("", 404)
+
+
+@app.websocket("/play")
+async def socket_game(ws: WebSocket):
+    if urlsplit(ws.headers.get("origin", "")).netloc != ws.headers.get("host") or session.client:
+        await ws.close(code=1008)
+        return
+    await ws.accept()
+    session.client = ws
+    version = None
+
+    async def receive():
+        while True:
+            message = await ws.receive_json()
+            session.safe(session.handle, message)
+
+    receiver = asyncio.create_task(receive())
+    try:
+        await ws.send_json({"balance": B, "story": STORY, "scenarios": S})
+        while not receiver.done():
+            g = session.game
+            if not g:
+                packet = {"mode": "menu", "error": session.error}
+            else:
+                packet = g.snapshot()
+                packet["id"] = session.id
+                if g.director and version != (session.id, g.director.version):
+                    version = (session.id, g.director.version)
+                    packet["board"] = board(session.hospital.state)
+            await ws.send_text(json.dumps(packet, ensure_ascii=False, separators=(",", ":")))
+            await asyncio.sleep(0.04 if g and not g.ended else 0.15)
+    except (WebSocketDisconnect, OSError):
+        pass
+    finally:
+        receiver.cancel()
+        session.client = None
+        session.disconnected = time.monotonic()
+        if session.game:
+            session.game.held = 0
+        with suppress(asyncio.CancelledError, WebSocketDisconnect, ValueError):
+            await receiver
+
+
+if __name__ == "__main__":
+    build()
+    with socket.socket() as listener:
+        listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        try:
+            listener.bind(("127.0.0.1", 8765))
+        except OSError:
+            listener.bind(("127.0.0.1", 0))
+        print(f"ER Command · http://127.0.0.1:{listener.getsockname()[1]}   Ctrl+C 離開", flush=True)
+        uvicorn.Server(uvicorn.Config(app, ws_max_size=4096, access_log=False)).run(sockets=[listener])

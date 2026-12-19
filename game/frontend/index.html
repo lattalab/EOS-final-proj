@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ER Command · Reaper's Challenge</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/eos/style.css"><link rel="stylesheet" href="/eos/dashboard.css">
+<link rel="stylesheet" href="/ui/game.css">
+</head>
+<body>
+<main id="home">
+  <div id="sky"></div>
+  <div class="mast"><b>✦　冥界考核局</b><span>EOS　 /　急診指揮中心</span></div>
+  <section class="cover">
+    <article>
+      <small>ER　COMMAND　　/　　SCORE ATTACK</small>
+      <h1>Reaper’s<br><em>Challenge</em></h1>
+      <h2>死神的三分鐘考核</h2>
+      <div id="choices">
+        <button data-do="exam" class="prime">開始考核 <span>03:00　　➜</span></button>
+        <button data-do="training">冥界訓練場</button><button data-do="brief">死神大王的簡報</button>
+        <button data-do="history">歷史成績</button><button data-do="settings">遊戲設定</button>
+      </div>
+    </article>
+    <img src="/ui/king.svg" alt="手持幽光鐮刀的死神大王">
+  </section>
+  <footer><button data-do="about">ⓘ　關於專題</button><span id="best"></span></footer>
+</main>
+<main id="arena" hidden>
+  <header>
+    <div id="score"></div><div id="time"></div>
+    <div class="vitals"><i id="led"></i><strong id="load"></strong><button data-do="menu">選單 Esc</button></div>
+  </header>
+  <div class="stage">
+    <section id="viewport" class="dashboard">
+      <!--FLOOR-->
+      <select id="motion-mode" hidden></select><span id="nurse-status" hidden></span>
+      <button id="unfollow" data-do="overview" hidden></button>
+    </section>
+    <aside>
+      <div id="context"></div><div id="details"></div>
+      <section id="feed"><small>即時紀錄　 /　 LIVE</small><div id="log"></div></section>
+    </aside>
+  </div>
+  <div id="tray">
+    <div id="energy"></div><div id="abilities"></div><div id="controls"></div>
+  </div>
+  <div id="storybar" hidden></div>
+  <div id="toast" hidden></div>
+  <output id="fps"></output>
+</main>
+<dialog id="panel"></dialog>
+<div id="connection">連線中…</div>
+<script type="module" src="/ui/game.js"></script>
+</body></html>
