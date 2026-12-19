@@ -185,9 +185,8 @@ function menu() {
     return;
   }
   if (!g) return;
-  open(g.mode === 'exam' ? '考核進行中' : '已暫停',
-    (g.mode === 'exam' ? '<p>正式考核倒數與醫院仍持續運作。</p>' : '') +
-    button('back', '繼續', 'prime') + button('settings', '遊戲設定') + button('exit', '返回主選單'));
+  open('已暫停', button('back', '繼續遊戲', 'prime') + button('settings', '遊戲設定') +
+    (g.mode === 'exam' ? button('restart', '重新考核') : '') + button('exit', '返回主選單'), 'pause');
 }
 const help = () => `左鍵追蹤人物 · 右鍵移動 · 滑鼠瞄準 · ${key('attack')} 揮刀（可長按） · Esc 選單`;
 
@@ -355,8 +354,9 @@ const handlers = {
     auto = !auto;
     context = '';
   },
+  restart: () => open('重新考核？', '<p>本局進度將清除。</p>' + button('back','取消並繼續') + button('begin','確定重新考核','prime')),
   exit: () => g.mode === 'exam' && prefs.confirm ?
-    open('退出考核？', '<p>未完成的成績不會保存。倒數仍在繼續。</p>' + button('back', '繼續考核', 'prime') + button('home', '確定退出')) :
+    open('退出考核？', '<p>未完成的成績不會保存。</p>' + button('back', '繼續考核', 'prime') + button('home', '確定退出')) :
     leave(),
   reset: () => {
     prefs = {
@@ -529,12 +529,12 @@ function paint() {
     from: g.pos,
     to: g.pos,
     move_ms: 0,
-    direction: input.aim[0] < g.pos[0] ? 'west' : 'east',
+    direction: (g.locked ? g.locked[1][0] < g.locked[0][0] : input.aim[0] < g.pos[0]) ? 'west' : 'east',
     attack_event_id: last?.[0] || 0,
     attack_at: sim.clock_ms - (g.t - (last?.[1] || 0)) * 1000,
     attack_ms: last ? (last[4][2] + last[4][3]) * 1000 : 1
   };
-  const dummies = Object.values(g.targets).map(t => ({
+  const dummies = board ? [] : Object.values(g.targets).map(t => ({
     code: t.code,
     id: t.code,
     location: 'A',
@@ -543,8 +543,9 @@ function paint() {
     posture: 'standing'
   }));
   const body = $('.grim-reaper');
-  if (!board || board !== prevBoard || (!body && !g.chapter) || (last && last[0] > lastFx) || board.paused !== g
-    .paused) {
+  const dummyKey = g.mode + '-' + g.tools.count;
+  if ((!board && floor.dataset.dummies !== dummyKey) || board !== prevBoard || (!body && !g.chapter) || (last && last[0] > lastFx) || (board && board.paused !== g.paused)) {
+    floor.dataset.dummies = dummyKey;
     prevBoard = board;
     if (board) {
       board.controller = controller;
@@ -570,7 +571,7 @@ function paint() {
       clock_ms: board?.clock_ms || sim.clock_ms
     });
   } else if (body && !g.chapter) {
-    Object.assign(prevBoard.controller, controller);
+    if (prevBoard) Object.assign(prevBoard.controller, controller);
     body.style.left = g.pos[0] + '%';
     body.style.top = g.pos[1] + '%';
     body.dataset.direction = controller.direction;
@@ -654,7 +655,9 @@ function receive(data) {
     const occupied = new Set(board?.patients.map(p => p.location));
     for (const el of floor.querySelectorAll('[data-slot]')) el.classList.toggle('occupied', occupied.has(el.dataset.slot));
   }
+  const resumed = !g || g.id !== data.id;
   g = data;
+  if (resumed && g.paused && !panel.open && !pending) menu();
   if (g.ended) {
     if (page !== 'summary' && !pending) summary();
     return;

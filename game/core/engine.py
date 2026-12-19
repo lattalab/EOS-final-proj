@@ -68,6 +68,7 @@ class Engine:
         self.cd = dict.fromkeys(("attack", *SKILLS), 0)
         self.used = self.cd.copy()
         self.buff = {}
+        self.locked = None
         self.swing = None
         self.lock = self.held = 0
         self.tools = TOOLS.copy()
@@ -212,7 +213,8 @@ class Engine:
         reach = normal["range"] * stats.get("scale", 1)
         self.cd["attack"] = self.t + stats["cd"]
         self.lock = self.t + stats["windup"] + stats["recovery"]
-        self.swing = (self.t + stats["windup"], self.pos, self.aim, reach, stats["marks"])
+        self.locked = (self.pos, self.aim, reach, normal["arc"], self.t + stats["windup"])
+        self.swing = (self.locked[-1], self.pos, self.aim, reach, stats["marks"])
         self.used["attack"] += 1
         self.fx("attack", self.pos, [self.aim, reach, stats["windup"], stats["recovery"]])
         return True
@@ -222,7 +224,7 @@ class Engine:
         self.swing = None
         hit = False
         empowered = "empower" in self.buff
-        angle = math.cos(math.radians(B["attack"]["arc"] / 2))
+        angle = math.cos(math.radians(self.locked[3] / 2))
         dx, dy = (aim[0] - origin[0]) * 1.6, aim[1] - origin[1]
         if not dx and not dy:
             dx = 1
@@ -431,6 +433,7 @@ class Engine:
             "phantom": self.phantom,
             "pos": self.pos,
             "path": self.path,
+            "locked": self.locked if self.swing else None,
             "ep": self.ep,
             "cd": self.cd,
             "buff": self.buff,

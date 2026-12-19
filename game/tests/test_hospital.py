@@ -11,6 +11,33 @@ from game.core.engine import Engine
 
 
 class CoreIntegration(unittest.TestCase):
+    def test_pause_during_windup(self):
+        from game.app import Session
+        session = Session()
+        self.addCleanup(session.close)
+        session.start("exam")
+        game = session.game
+        game.input("empower")
+        game.input("attack", [11, 25])
+        game.input("move", [50, 49])
+        session.handle({"id": session.id, "action": "pause", "value": True})
+        self.assertTrue(game.paused)
+        state = game.snapshot()
+        clock = session.hospital.state["simulation"]["clock_ms"]
+        session.last -= 45
+        session.tick()
+        self.assertEqual(session.hospital.call("STATE")["simulation"]["clock_ms"], clock)
+        self.assertEqual(state, game.snapshot())
+        self.assertFalse(game.held or game.path)
+        self.assertFalse(game.input("zone"))
+        session.handle({"id": session.id, "action": "pause", "value": False})
+        session.last -= 1
+        session.tick()
+        self.assertTrue(1 <= game.t < 2)
+        self.assertGreater(session.hospital.state["simulation"]["clock_ms"], clock)
+        self.assertEqual(game.used["attack"], 1)
+        self.assertFalse(game.swing)
+
     def test_single_player_reconnect(self):
         server = subprocess.Popen(
             [sys.executable, "-m", "game.app"], cwd=ROOT.parent, stdout=subprocess.PIPE, text=True

@@ -86,9 +86,12 @@ class Session:
         if not g or g.ended or m.get("id") != self.id:
             return
         if action == "pause":
-            if g.mode != "exam":
-                g.paused = m.get("value") is True
+            g.paused = m.get("value") is True
+            g.path.clear()
             g.held = 0
+        elif action == "blur":
+            g.held = 0
+            g.path.clear()
         elif (
             action == "speed" and g.chapter and type(m.get("value")) == int and m["value"] in (1, 2, 4)
         ):
@@ -200,6 +203,7 @@ async def play(ws: WebSocket):
         session.disconnected = time.monotonic()
         if session.game:
             session.game.held = 0
+            session.game.path.clear()
         with suppress(asyncio.CancelledError, WebSocketDisconnect, ValueError):
             await receiver
 

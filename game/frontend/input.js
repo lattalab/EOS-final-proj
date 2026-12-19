@@ -53,7 +53,14 @@ export function inputSystem(floor, settings, enabled, send, select, menu, hint) 
     const b = floor.getBoundingClientRect();
     input.aim = [(e.clientX - b.left) * 100 / b.width, (e.clientY - b.top) * 100 / b.height];
   }
-  floor.addEventListener('pointermove', aim);
+  let sampled = 0;
+  floor.addEventListener('pointermove', e => {
+    aim(e);
+    if (input.held && enabled() && performance.now() - sampled >= 32) {
+      sampled = performance.now();
+      send('hold', input.aim);
+    }
+  });
   floor.addEventListener('contextmenu', e => {
     e.preventDefault();
     if (!enabled()) return;
@@ -105,12 +112,16 @@ export function inputSystem(floor, settings, enabled, send, select, menu, hint) 
   window.addEventListener('keyup', e => {
     if (e.code === settings().keys.attack) release();
   });
-  window.addEventListener('blur', input.clear);
+  function blur() {
+    input.clear();
+    if (enabled()) send('blur');
+  }
+  window.addEventListener('blur', blur);
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) input.clear();
+    if (document.hidden) blur();
   });
   setInterval(() => {
     if (input.held && enabled()) send('hold', input.aim);
-  }, 200);
+  }, 100);
   return input;
 }

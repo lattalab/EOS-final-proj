@@ -106,7 +106,8 @@ export function overlay(floor) {
       c.setLineDash([]);
       ring(g.path.at(-1), 1, '#72ffdb');
     }
-    if (input.casting || settings.range && hover === 'blink') {
+    if (g.locked) sector(...g.locked.slice(0,4), '#fff4bd');
+    else if (input.casting || settings.range && hover === 'blink') {
       ring(g.pos, b.blink.range, '#5befff', true);
       ring(input.aim, 2, '#fff');
     } else if (settings.range && ['sweep', 'zone'].includes(hover)) {
@@ -124,7 +125,7 @@ export function overlay(floor) {
       if (!settings.effects && !['score', 'hit', 'practice'].includes(kind)) continue;
       c.save();
       c.globalAlpha = Math.max(0, 1 - a);
-      if (kind === 'attack' && a < val[2] + val[3]) {
+      if (kind === 'attack' && a >= val[2] && a < val[2] + val[3]) {
         c.globalAlpha = a < val[2] ? .3 : Math.max(0, 1 - (a - val[2]) / val[3]);
         sector(pos, val[0], val[1], b.attack.arc, '#fff4bd');
       } else if (kind === 'sweep') ring(pos, b.sweep.range * Math.min(1, a * 3), '#71ffed', true);

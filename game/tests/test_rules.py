@@ -13,7 +13,12 @@ class Rules(unittest.TestCase):
         start, other = (32, 25), (50, 25)
         self.assertEqual(route(start, other), [(32, 42), (32, 49), (50, 49), (50, 42), other])
         self.assertEqual(route(start, other, True), [other])
-        self.assertLess(blink(start, other, 60)[0], 42)
+        self.assertEqual(blink(start, other, 60), other)
+        for point in [(41, 25), (23, 15), (99, 100), (50, 25)]:
+            end = blink(start, point, 26)
+            self.assertEqual(legal(end)[0], end)
+            self.assertLessEqual(distance(start, end), 26.00001)
+        self.assertEqual(blink(start, (41, 25), 26), (40, 25))
         self.assertEqual(blink(start, other, 60, True), other)
         self.assertLessEqual(distance(start, blink(start, (500, 25), 26, True)), 26.00001)
         self.assertEqual(blink(start, (-1, -1), 99, True), (3, 6))

@@ -77,28 +77,25 @@ def route(start, target, phantom=False):
 
 
 def blink(start, target, reach, phantom=False):
-    end = clamp(mix(start, target, min(1, reach / max(distance(start, target), 1e-9))))
-    if not phantom:
-        # Only a straight legal ray may blink. Stop at the first wall.
-        for i in range(1, 161):
-            p = mix(start, end, i / 160)
-            if legal(p)[0] != p or crosses_wall(start, p):
-                return mix(start, end, (i - 1) / 160)
-    return end
-
-
-def crosses_wall(a, b):
-    for y, doors in [(42, [12, 32, 50, 68, 88]), (56, [13, 30, 46, 66, 78.5, 88])]:
-        if a[1] == b[1]:
-            continue
-        t = (y - a[1]) / (b[1] - a[1])
-        enters_room = min(a[1], b[1]) < 42 if y == 42 else max(a[1], b[1]) > 56
-        if not enters_room or not 0 <= t <= 1:
-            continue
-        crossing_x = mix(a, b, t)[0]
-        if min(abs(crossing_x - door) for door in doors) > 1:
-            return True
-    return False
+    # Project onto the intersection of each walkable rectangle and the range disk.
+    # At a wall the closest valid point is either the projection or an edge crossing.
+    candidates = []
+    end = mix(start, target, min(1, reach / max(distance(start, target), 1e-9)))
+    sx, sy = start
+    rects = [BOUNDS] if phantom else [HALL, *(r for r, _ in ROOMS),
+             (78.5, 78.5, 56, 89), (78.5, 79, 89, 89),
+             (13, 13, 73, 74), (30, 30, 82, 83), (46, 46, 83, 84)]
+    for rect in rects:
+        a, b, c, d = rect
+        candidates.extend([clamp(target, rect), clamp(end, rect)])
+        for x in (a, b):
+            dy = (max(0, reach**2 - (1.6 * (x - sx)) ** 2)) ** 0.5
+            candidates.extend(clamp((x, sy + sign * dy), rect) for sign in (-1, 1))
+        for y in (c, d):
+            dx = max(0, reach**2 - (y - sy) ** 2) ** 0.5 / 1.6
+            candidates.extend(clamp((sx + sign * dx, y), rect) for sign in (-1, 1))
+    return min((p for p in candidates if distance(start, p) <= reach + 1e-8),
+               key=lambda p: distance(target, p), default=start)
 
 
 def advance(start, path, amount):
