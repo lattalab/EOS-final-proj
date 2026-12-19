@@ -1,0 +1,139 @@
+#stick,#timer-power,#stats-toggle,#rotate { display:none }
+.touch {
+  --safe-l:max(5px,env(safe-area-inset-left));
+  --safe-r:max(5px,env(safe-area-inset-right));
+  --safe-t:max(4px,env(safe-area-inset-top));
+  --safe-b:max(5px,env(safe-area-inset-bottom));
+  --pad:clamp(92px,15vw,142px);
+  --key:clamp(44px,7.3vw,68px);
+}
+.touch body:has(#arena:not([hidden])) { overflow:hidden; overscroll-behavior:none }
+.touch #arena {
+  height:100dvh; min-width:0; min-height:0; position:relative; gap:4px;
+  padding:var(--safe-t) var(--safe-r) var(--safe-b) var(--safe-l);
+  font-size:clamp(12px,1.65vw,16px); touch-action:manipulation; user-select:none;
+  -webkit-user-select:none; -webkit-touch-callout:none;
+}
+.touch header { display:flex; gap:.45em; padding:.2em .55em; min-width:0; line-height:1.25 }
+.touch header b,.touch #time b { font-size:1.23em }
+.touch #time { font-size:0 }
+.touch #time b { font-size:clamp(16px,2.5vw,22px) }
+.touch .phantom #time::after { content:' 覺醒'; font-size:13px; color:#ffdf7c }
+.touch .vitals { gap:.55em }
+.touch #led { width:9px; height:9px }
+.touch #stats-toggle,.touch #timer-power:not(:empty) { display:block }
+.touch #timer-power { color:#ead2ff }
+.touch header button,.touch #unfollow { padding:.5em; min-height:32px }
+.touch .stage { position:relative; display:block; min-width:0 }
+.touch #viewport {
+  height:100%; width:calc(100% - 2 * var(--pad)); max-width:calc(174dvh - 95px);
+  margin:auto; touch-action:none; background:#142334;
+}
+.touch #floor { zoom:.57; font-size:12px }
+.touch #floor .actor { touch-action:none }
+.touch aside {
+  position:absolute; right:0; top:0; width:min(360px,65vw); max-height:100%;
+  z-index:18; font-size:14px; display:none; overscroll-behavior:contain;
+}
+.touch .expanded aside { display:block }
+ .touch #arena[data-mode=exam]:not(.expanded) aside:has(#line:not(:empty)) {
+  display:block; width:var(--pad); top:0; left:0; padding:0; border:0; background:none;
+  max-height:calc(100% - var(--pad) - 38px); pointer-events:none; overflow:hidden
+}
+.touch #arena[data-mode=exam]:not(.expanded) aside>:not(#line) { display:none }
+.touch #line .quote { display:block; margin:0; padding:.35em; font-size:12px }
+.touch #line .quote p { line-height:1.35 }
+.touch #line .art { float:left; width:2.6em; margin-right:.3em }
+.touch #arena[data-mode=tutorial]:not(.expanded) aside {
+  display:block; width:var(--pad); left:0; padding:.4em; font-size:12px;
+  max-height:calc(100% - var(--pad) - 4px)
+}
+.touch #arena[data-mode=tutorial] #context { border:0; margin:0; padding:0 }
+.touch #arena[data-mode=tutorial] aside>*:not(#context) { display:none }
+.touch #tray { display:contents }
+.touch #controls,.touch #energy small { display:none }
+.touch #energy { position:absolute; left:var(--safe-l); bottom:calc(var(--safe-b) + var(--pad) + 5px);
+  width:var(--pad)!important; text-align:center; font-size:12px; pointer-events:none }
+.touch #energy progress { height:8px; width:88%; margin:2px auto }
+.touch #stick,.touch #abilities {
+  position:absolute; bottom:var(--safe-b); touch-action:none; -webkit-tap-highlight-color:transparent
+}
+.touch #stick {
+  left:var(--safe-l); width:var(--pad); aspect-ratio:1; display:grid; place-items:center;
+  background:radial-gradient(#643f8899,#24183c 66%,#9468c5); border:2px solid #c9a0ea;
+  border-radius:50%; padding:0
+}
+.touch #stick i { width:42%; aspect-ratio:1; background:linear-gradient(145deg,#edc7ff,#8947d3); border-radius:50%; box-shadow:0 3px 12px #0007 }
+.touch #abilities {
+  right:var(--safe-r); width:var(--pad); display:grid; justify-content:center;
+  grid-template-columns:repeat(2,var(--key)); gap:4px
+}
+.touch .skill { width:var(--key); height:var(--key); border-radius:28%; touch-action:none; padding:0; display:grid; grid-template-rows:1fr 1em }
+.touch .skill.cancel { border-color:#ff958b }
+.touch .skill i { margin:0; font-size:15px }
+.touch .skill>span:not(.art) { display:none }
+.touch .skill small { font-size:9px; line-height:1; white-space:nowrap }
+.touch .skill kbd { font-size:11px; top:1px; left:1px; padding:1px 3px; z-index:2 }
+.touch .skill b { top:25%; text-shadow:1px 1px 2px black }
+.touch [data-do=skill-attack] {
+  grid-row:3; grid-column:1/-1; justify-self:center; width:calc(var(--key)*1.5);
+  height:calc(var(--key)*1.5); border-radius:50%; background:radial-gradient(#904acb,#47216c);
+  border-color:#f6ceff; grid-template-rows:1fr; box-shadow:inset 0 0 14px #edabff5e
+}
+.touch [data-do=skill-attack] :is(kbd,small,i) { display:none }
+.touch [data-do=skill-attack]::after { content:'普攻'; font-weight:700; font-size:16px }
+.touch [data-do=skill-blink] { grid-area:1/1 }
+.touch [data-do=skill-zone] { grid-area:2/2 }
+.touch #arena[data-mode=story] #viewport { width:100%; max-width:calc(165dvh - 180px) }
+.touch #storybar { padding:4px 8px; gap:3px 10px; grid-template-columns:78px 1fr }
+.touch #storybar .art { height:63px; max-width:78px }
+.touch #storybar .quote div { min-height:3.9em; font-size:14px }
+.touch #storybar .quote p { line-height:1.35 }
+.touch #storybar nav { gap:4px }
+.touch #storybar :is(button,select) { font-size:12px; padding:4px 6px; min-height:30px }
+.touch #toast { max-width:66vw; white-space:normal; pointer-events:none }
+.touch #panel { max-height:calc(100dvh - var(--safe-t) - var(--safe-b)); max-width:calc(100vw - var(--safe-l) - var(--safe-r)); padding:14px; overscroll-behavior:contain }
+.touch #panel nav:last-child { bottom:-14px }
+.touch #panel .prefs { grid-template-columns:repeat(2,minmax(0,1fr)) }
+.touch #panel .prefs input[type=range] { width:40% }
+.touch #home { padding:var(--safe-t) max(4vw,var(--safe-r)) var(--safe-b) max(4vw,var(--safe-l)); min-height:100dvh }
+@media(orientation:landscape) and (max-height:560px) {
+  .touch .cover { margin:0 }
+  .touch .cover article { width:51% }
+  .touch #portrait { width:43%; position:relative; right:auto; top:auto }
+  .touch #portrait strong { display:block; font-size:14px }
+  .touch #portrait small,.touch .cover small { display:none }
+  .touch h1 { font-size:12dvh; margin:.1em 0 }
+  .touch .cover h2 { font-size:14px; margin:.35em 0 }
+  .touch #choices { margin-top:.5em; gap:5px }
+  .touch #choices button { font-size:14px; padding:6px 2px }
+  .touch #choices .prime { padding-inline:16px }
+  .touch .mast,.touch footer { padding:3px 0; font-size:12px }
+  .touch #panel .powers { grid-template-columns:repeat(3,minmax(0,1fr)) }
+}
+@media(orientation:portrait) {
+  .touch #arena[data-mode=exam]:not(.expanded) aside { visibility:hidden }
+  .touch #rotate { display:block; position:absolute; top:75px; width:100%; text-align:center; color:#ffdb99; pointer-events:none }
+  .touch #viewport,.touch #arena[data-mode=story] #viewport { width:100%; height:60vw; margin-top:62px }
+  .touch header { flex-wrap:wrap; padding:4px; font-size:12px }
+  .touch #panel .prefs { grid-template-columns:1fr }
+  .touch #storybar { grid-template-columns:50px 1fr }
+  .touch #storybar .art { height:42px; max-width:50px }
+  .touch #portrait { position:relative; width:68%; margin:auto }
+  .touch .cover { flex-direction:column-reverse }
+  .touch .cover article { width:100% }
+  .touch h1 { font-size:clamp(36px,11vw,60px) }
+  .touch .cover h2 { margin:.4em 0 }
+  .touch #choices { margin-top:1em }
+}
+@media(max-width:600px) {
+  .impact .counters { grid-template-columns:1fr }
+  .impact .metric { grid-template-columns:1fr 1fr; font-size:13px }
+  .impact .metric span:nth-child(3)::before { content:'對照 ' }
+  .impact .metric.head { display:none }
+  .impact .metric span { padding:.2em }
+  #panel .verdict { grid-template-columns:1fr }
+  #panel .verdict>.king { display:none }
+  #panel td,#panel th { font-size:12px; overflow-wrap:anywhere }
+  #panel table { table-layout:fixed; width:100% }
+}

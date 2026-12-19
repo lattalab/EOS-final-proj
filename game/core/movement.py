@@ -76,6 +76,61 @@ def route(start, target, phantom=False):
     return list(reversed(src[common:])) + middle + dst[common:] + [end]
 
 
+def steer(start, axis, amount, phantom):
+    """Slide along walls and enter rooms only through their existing portals."""
+    dx, dy = axis
+    norm = max(1, hypot(dx, dy))
+    dx, dy = dx / (1.6 * norm), dy / norm
+    x, y = start
+    if phantom:
+        return clamp((x + dx * amount, y + dy * amount))
+    # A tick may span an input lease. Never jump over a door or narrow passage.
+    while amount > 1e-8:
+        step = min(amount, .4)
+        amount -= step
+        next_point = (x + dx * step, y + dy * step)
+        if x == 78.5 and y >= 56 and (y > 56 or dy > 0):
+            if y == 89 and dx > 0:
+                x = next_point[0]
+            else:
+                y = clamp(next_point, (x, x, 56, 89))[1]
+            continue
+        if 78.5 < x <= 79 and y == 89 and (x < 79 or dx < 0):
+            x = max(78.5, next_point[0])
+            continue
+        if 42 <= y <= 56:
+            rect = HALL
+            if not 42 <= next_point[1] <= 56:
+                edge = 42 if dy < 0 else 56
+                gates = [g[0] for _, g in ROOMS if g[0][1] == edge]
+                portal = min(gates, key=lambda p: abs(x - p[0]))
+                if abs(x - portal[0]) <= 2:
+                    # Door assistance costs movement distance, including alignment.
+                    x, y = advance((x, y), [portal, (portal[0], edge + dy)], step)
+                    continue
+        else:
+            rect = next((r for r, _ in ROOMS if clamp((x, y), r) == (x, y)), None)
+            if rect is None:  # short passage to registration, triage or nursing
+                y = next_point[1]
+                continue
+            left, right, low, high = rect
+            if x < 22 and y >= 56:
+                # The two rooms share the doorway at x=13.
+                gate = 13
+            else:
+                gate = next(g[-1][0] for r, g in ROOMS if r == rect)
+            if (next_point[1] < low and low > 8 or next_point[1] > high and high < 96):
+                edge = low if dy < 0 else high
+                if abs(x - gate) <= 2 and (edge in (42, 56) or gate in (13, 30, 46)):
+                    x, y = advance((x, y), [(gate, edge), (gate, edge + dy)], step)
+                    continue
+            if left == 79 and low == 83 and next_point[0] < 79 and abs(y - 89) <= 2:
+                x, y = advance((x, y), [(79, 89), (78.5, 89)], step)
+                continue
+        x, y = clamp(next_point, rect)
+    return (x, y)
+
+
 def blink(start, target, reach, phantom=False):
     # Project onto the intersection of each walkable rectangle and the range disk.
     # At a wall the closest valid point is either the projection or an edge crossing.

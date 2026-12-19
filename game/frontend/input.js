@@ -33,6 +33,7 @@ export function inputSystem(floor, settings, enabled, send, select, menu, hint) 
     input.held = false;
   }
   input.clear = () => {
+    input.clearTouch?.();
     release();
     input.casting = false;
     input.capture = null;
@@ -55,6 +56,7 @@ export function inputSystem(floor, settings, enabled, send, select, menu, hint) 
   }
   let pendingAim = false;
   floor.addEventListener('pointermove', e => {
+    if (e.pointerType === 'touch') return;
     aim(e);
     pendingAim = true;
   });

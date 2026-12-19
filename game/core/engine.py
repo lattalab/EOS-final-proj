@@ -68,6 +68,9 @@ class Engine:
         self.cd = dict.fromkeys(("attack", *SKILLS), 0)
         self.used = self.cd.copy()
         self.buff = {}
+        self.stick_until = 0
+        self.stick = (0, 0)
+        self.blink_aim = None
         self.locked = None
         self.swing = None
         self.lock = self.held = 0
@@ -392,6 +395,16 @@ class Engine:
     def input(self, action, point=None, value=None):
         if self.ended or self.paused or self.chapter:
             return False
+        if action == "stick":
+            if not geo.valid(point) or any(abs(v) > 1 for v in point):
+                return False
+            self.path.clear()
+            self.stick = tuple(point)
+            self.stick_until = self.t + .35 if any(point) else 0
+            return True
+        if action == "landing":
+            self.blink_aim = tuple(point) if geo.valid(point) else None
+            return point is None or self.blink_aim is not None
         if action == "release":
             self.held = 0
             return True
@@ -402,6 +415,7 @@ class Engine:
             if action == "aim":
                 return True
             if action == "move":
+                self.stick_until = 0
                 self.path = geo.route(self.pos, self.aim, self.phantom)
                 return True
             if action == "hold" and self.held <= self.t:
@@ -444,13 +458,13 @@ class Engine:
                 ends.append(self.swing[0])
             if self.held > self.t:
                 ends.append(self.cd["attack"])
-            ends += [self.lock, B["awakening"]]
+            ends += [self.lock, self.stick_until, B["awakening"]]
             if self.power and self.director:
                 ends += [self.power_at, self.power_at - 3]
             ends.extend(deadline for _, deadline in self.active.values())
             now = min(t for t in ends if t > self.t)
             dt = now - self.t
-            if self.path and self.t >= self.lock:
+            if (self.path or self.stick_until > self.t) and self.t >= self.lock:
                 factor = B["finalSpeed"] if self.phantom else B["normalSpeed"]
                 if "speed" in self.buff:
                     factor *= S["speed"]
@@ -464,7 +478,11 @@ class Engine:
                         / (4 * B["blink"]["duration"] ** 3)
                     )
                 before = self.pos
-                self.pos = geo.advance(before, self.path, travel * factor * 62 / B["walkSeconds"])
+                amount = travel * factor * 62 / B["walkSeconds"]
+                if self.stick_until > self.t:
+                    self.pos = geo.steer(before, self.stick, amount, self.phantom)
+                else:
+                    self.pos = geo.advance(before, self.path, amount)
                 if before != self.pos:
                     self.lesson("move")
             self.t = now
@@ -540,6 +558,8 @@ class Engine:
             "phantom": self.phantom,
             "pos": self.pos,
             "path": self.path,
+            "landing": geo.blink(self.pos, self.blink_aim, B["blink"]["range"], self.phantom)
+            if self.blink_aim else None,
             "aim": self.aim,
             "preview": None if self.chapter or self.ended else self.candidate(),
             "locked": self.locked if self.swing else None,

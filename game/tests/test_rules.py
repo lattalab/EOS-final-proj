@@ -31,6 +31,35 @@ class Rules(unittest.TestCase):
             self.assertEqual(legal(pos)[0], pos)
         self.assertEqual(clamp((500, 400)), (97, 96))
 
+    def test_touch_walls_release_and_blink_preview(self):
+        g = self.g
+        self.assertFalse(g.input("stick", [3, 0]))
+        g.pos = (18, 43)
+        g.input("stick", [0, -1])
+        g.advance(1)
+        self.assertEqual(g.pos, (18, 42))
+        g.pos = (12, 43)
+        g.input("stick", [0, -1])
+        g.advance(1.3)
+        self.assertLess(g.pos[1], 42)
+        g.input("stick", [0, 0])
+        before = g.pos
+        g.advance(2)
+        self.assertEqual(g.pos, before)
+        g.input("landing", [79, 38])
+        end = g.snapshot()["landing"]
+        self.assertTrue(g.input("blink", [79, 38]))
+        self.assertEqual(end, g.pos)
+        g.advance(5)
+        g.input("stick", [1, 0])
+        g.advance(6)
+        self.assertLessEqual(distance(end, g.pos), 3.04)
+        g.tool("phantom", True)
+        g.pos = (96, 20)
+        g.input("stick", [1, 0])
+        g.advance(7)
+        self.assertEqual(g.pos, (97, 20))
+
     def test_attack_timeline_hold_and_release(self):
         g = self.g
         g.input("attack", [12, 49])

@@ -1,3 +1,4 @@
+import { touchControls, useTouch } from './touch.js';
 import { aboutPage } from './about.js';
 import {
   createFloor
@@ -55,6 +56,7 @@ function save(key, value) {
   }
 }
 const initial = {
+  mode: 'auto',
   master: 60,
   smooth: true,
   music: 22,
@@ -133,9 +135,22 @@ const button = (action, label, style = '') => `<button class="${style}" data-do=
 const key = a => keyLabel(prefs.keys[a]);
 const clock = n => [Math.floor(Math.max(0, n) / 60), Math.floor(Math.max(0, n) % 60)].map(x => String(x).padStart(
   2, '0')).join(':');
-const input = inputSystem(floor, () => prefs, () => !!(g && !g.ended && !g.chapter && !g.paused && !panel.open && !
-    pending && connected),
-  send, select, menu, hint);
+const enabled = () => !!(g && !g.ended && !g.chapter && !g.paused && !panel.open && !
+    pending && connected);
+const input = inputSystem(floor, () => prefs, enabled, send, select, menu, hint);
+touchControls(input, () => ({g,b}), enabled, send, hint);
+function device() {
+  input.clear();
+  document.documentElement.classList.toggle('touch', useTouch(prefs.mode));
+  arena.classList.remove('expanded');
+  $('#stats-toggle').setAttribute('aria-expanded', 'false');
+  context = '';
+}
+window.addEventListener('orientationchange', device);
+window.addEventListener('resize', () => {
+  if (useTouch(prefs.mode) !== document.documentElement.classList.contains('touch')) device();
+});
+$('#stats-toggle').onclick = e => e.target.setAttribute('aria-expanded', arena.classList.toggle('expanded'));
 
 function hint(text) {
   clearTimeout(toastTimer);
@@ -213,9 +228,10 @@ function menu() {
   open('已暫停', button('back', '繼續遊戲', 'prime') + button('settings', '遊戲設定') +
     (g.mode === 'exam' ? button('restart', '重新考核') : '') + button('exit', '返回主選單'), 'pause');
 }
-const help = () => `左鍵追蹤人物 · 右鍵移動 · 滑鼠瞄準 · ${key('attack')} 揮刀（可長按） · Esc 選單`;
+const help = () => useTouch(prefs.mode) ? '左搖桿移動 · 拖曳普攻瞄準，長按連擊 · 拖曳閃現，拉回取消 · 點角色追蹤' : `左鍵追蹤人物 · 右鍵移動 · 滑鼠瞄準 · ${key('attack')} 揮刀（可長按） · Esc 選單`;
 
 function apply() {
+  device();
   save('settings', prefs);
   lastLog = -1;
   arena.style.setProperty('--scale', prefs.scale / 100);
@@ -252,7 +268,7 @@ function settings() {
     `<label>${name}${typeof prefs[k]==='boolean'?
     `<input type="checkbox" data-pref="${k}" ${prefs[k]?'checked':''}>`:
     `<input type="range" data-pref="${k}" min="${k==='scale'?80:0}" max="${k==='scale'?120:100}" value="${prefs[k]}"><output>${prefs[k]}%</output>`}</label>`;
-  open('遊戲設定', `<div class="prefs"><section><h3>操作</h3><p>${help()}</p>
+  open('遊戲設定', `<div class="prefs"><section><h3>操作</h3><label>操作模式<select data-pref="mode">${[['auto','自動'],['desktop','鍵鼠'],['touch','觸控']].map(([v,n])=>`<option value="${v}" ${prefs.mode===v?'selected':''}>${n}</option>`).join('')}</select></label><p>${help()}</p>
     ${actions.map(a=>`<label>${names[a]}${button('bind-'+a,key(a))}</label>`).join('')}
     <div id="warning">點選按鍵即可重新綁定</div>${button('keys','恢復預設按鍵')}
     ${field(['normal',key('blink')+' 一般施法'])}<p>一般施法時左鍵確認，右鍵或 Esc 取消。關閉後為快速施法，直接閃向游標。其他技能按下即施放。</p></section>
@@ -523,7 +539,7 @@ document.addEventListener('input', e => {
   const el = e.target,
     k = el.dataset.pref,
     tool = el.dataset.tool;
-  const value = el.type === 'checkbox' ? el.checked : Number(el.value);
+  const value = k === 'mode' ? el.value : el.type === 'checkbox' ? el.checked : Number(el.value);
   if (k) {
     prefs[k] = value;
     apply();
@@ -539,13 +555,14 @@ panel.addEventListener('cancel', e => {
 });
 
 function lesson() {
+  const mobile = useTouch(prefs.mode);
   const prompts = [
-    '在主走廊按右鍵，走向左邊的假人。',
-    `靠近並瞄準金框假人，按 ${key('attack')} 揮刀。每刀只命中一人，出刀鎖定方向，長按逐刀重新瞄準。`,
+    mobile ? '拖動左下方搖桿，靠近左邊的假人。' : '在主走廊按右鍵，走向左邊的假人。',
+    mobile ? '拖曳右方普攻瞄準，長按連擊。金框標出候選目標。' : `靠近並瞄準金框假人，按 ${key('attack')} 揮刀。每刀只命中一人，出刀鎖定方向，長按逐刀重新瞄準。`,
     `假人有 100 HP。再按 ${key('attack')} 命中同一 L2 假人，累積 100 傷害觸發危機。`,
     `按 ${key('sweep')}，360° 環斬，基礎傷害 30。`,
     `按 ${key('empower')}。下一次有效普攻傷害加倍，八秒內有效。`,
-    `游標移向走廊遠端，按 ${key('blink')} 閃現${prefs.normal?'，再按左鍵確認':''}。可穿牆，落地立即移動，短暫加速逐漸消退。`,
+    mobile ? '拖曳閃現，綠色圓圈是有效落點。放開施放，拉回取消。' : `游標移向走廊遠端，按 ${key('blink')} 閃現${prefs.normal?'，再按左鍵確認':''}。可穿牆，落地立即移動，短暫加速逐漸消退。`,
     `按 ${key('zone')} 開啟領域，普攻加倍，疊加祝福可達三倍，攻速與範圍提升，試試長按 ${key('attack')}。`,
     '技能消耗 EP，每秒恢復 3。下方按鈕的遮罩顯示冷卻秒數。' + button('lesson-energy', '了解 EP 與 CD'),
     '最後 30 秒能穿牆移動及閃現。' + button('lesson-phantom', '體驗幻影覺醒'),
@@ -573,6 +590,7 @@ function sidebar() {
   ].join('-');
   if (context === version) return;
   context = version;
+  arena.dataset.mode = g.mode;
   $('#tray').hidden = !!g.chapter;
   $('#storybar').hidden = !g.chapter;
   if (g.chapter) {
@@ -599,6 +617,7 @@ function sidebar() {
       autoAt = performance.now() + readingTime();
     }
   } else {
+    fragments.delete($('#context'));
     $('#context').innerHTML = g.mode === 'tutorial' ? lesson() : g.mode === 'practice' ? tools() : g.mode ===
       'lab' ? button('practice', '返回假人訓練') : '';
     $('#abilities').innerHTML = actions.map(a => {
@@ -606,6 +625,8 @@ function sidebar() {
       return `<button class="skill" data-do="skill-${a}" title="${names[a]} · CD ${s.cd}s"><kbd>${key(a)}</kbd>
         <i>${a==='attack'?symbols[a]:art(a,names[a])}</i><span>${names[a]}</span><small></small><b></b></button>`;
     }).join('');
+    hover = '';
+    if (useTouch(prefs.mode)) return;
     for (const el of $('#abilities').children) {
       el.onmouseenter = () => hover = el.dataset.do.slice(6);
       el.onmouseleave = () => hover = '';
@@ -632,6 +653,7 @@ function hud() {
   const passive = b.powers[g.power];
   const next = Math.ceil(g.powerAt - g.t);
   const caption = g.powerAt >= b.round ? '本局已發動 ' + g.triggers + ' 次' : next + 's';
+  setText($('#timer-power'), passive ? passive.label + ' ' + caption : '');
   html('#power', passive ?
     `<div class="power ${next<=3?'ready':''}">${art(g.power)} <span>${passive.label}<br><small>${g.t<g.powerAt-passive.interval+2&&g.triggers?'已發動 · ':''}${caption}</small></span></div>` :
     '');
@@ -865,6 +887,8 @@ function receive(data) {
   if (g?.id !== data.id || g.mode !== data.mode) {
     input.clear();
     pending = false;
+    arena.classList.remove('expanded');
+    $('#stats-toggle').setAttribute('aria-expanded','false');
     context = '';
     clearTimeout(endTimer);
     $('#finale').hidden = true;

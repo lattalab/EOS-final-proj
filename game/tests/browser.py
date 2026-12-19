@@ -28,7 +28,12 @@ class Browser(unittest.TestCase):
         self.addCleanup(self.pw.stop)
         self.browser = self.pw.chromium.launch()
         self.addCleanup(self.browser.close)
-        self.page = p = self.browser.new_page(viewport={"width": 1366, "height": 768})
+        self.url = "http://" + url
+        mobile = self._testMethodName == "test_touch"
+        self.page = p = self.browser.new_page(
+            viewport={"width": 844, "height": 390} if mobile else {"width": 1366, "height": 768},
+            has_touch=mobile, is_mobile=mobile,
+        )
         self.errors = []
         p.on("pageerror", lambda e: self.errors.append(str(e)))
         p.on(
@@ -197,6 +202,107 @@ class Browser(unittest.TestCase):
         self.assertEqual(results[:3], [0, "+1", True])
         self.assertNotRegex(results[3], "NaN|Infinity|undefined")
         self.assertGreaterEqual(results[4], 12)
+
+    def test_touch(self):
+        p = self.page
+        cdp = p.context.new_cdp_session(p)
+        points = {}
+
+        def finger(i, selector=None, dx=0, dy=0, cancel=False):
+            if cancel:
+                points.clear()
+                kind = "touchCancel"
+            elif selector:
+                box = p.locator(selector).bounding_box()
+                kind = "touchMove" if i in points else "touchStart"
+                points[i] = dict(id=i, x=box["x"]+box["width"]/2+dx, y=box["y"]+box["height"]/2+dy)
+            else:
+                points.pop(i)
+                kind = "touchEnd"
+            cdp.send("Input.dispatchTouchEvent", dict(type=kind, touchPoints=list(points.values())))
+
+        def skill(name):
+            return f'[data-do="skill-{name}"]'
+
+        self.snap("mobile-menu")
+        self.click("about")
+        for width, height in ((844,390), (390,844), (667,375)):
+            p.set_viewport_size(dict(width=width, height=height))
+            self.assertTrue(p.locator("#panel").evaluate("e=>e.scrollWidth<=e.clientWidth"))
+            expect(p.locator(".features b")).to_have_count(6)
+        self.click("back")
+        self.click("training")
+        self.click("practice")
+        self.wait("state.mode==='practice'")
+        self.snap("mobile")
+        for w,h in [(667,375),(740,360),(844,390)]:
+            p.set_viewport_size(dict(width=w,height=h))
+            self.assertTrue(p.evaluate("""() => ['#stick','#abilities','#viewport','header'].every(sel=>{
+              const e=document.querySelector(sel), r=e.getBoundingClientRect();
+              return r.left>=0 && r.top>=0 && r.right<=innerWidth+1 && r.bottom<=innerHeight+1 &&
+                e.scrollWidth<=e.clientWidth+5;
+            })"""))
+        p.locator('[data-case-actor="T1"]').tap()
+        expect(p.locator("#unfollow")).to_be_visible()
+        p.locator("#unfollow").tap()
+        finger(1,"#stick",35)
+        self.wait("state.pos[0]>18.5")
+        finger(2,skill("attack"))
+        finger(2,skill("attack"),-30)
+        self.wait("state.used.attack>=2")
+        finger(1,cancel=True)
+        p.wait_for_timeout(350)
+        before = p.evaluate("[state.pos,state.used.attack]")
+        p.wait_for_timeout(1600)
+        self.assertEqual(before,p.evaluate("[state.pos,state.used.attack]"))
+        self.assertGreater(before[0][0],18.5)
+        for name in ["sweep","empower","zone"]:
+            p.locator(skill(name)).tap()
+            self.wait(f"state.used.{name}===1")
+        e = skill("blink")
+        finger(1,e)
+        finger(1,e,-54,-5)
+        self.wait("!!state.landing")
+        finger(1,e)
+        finger(1)
+        self.wait("!state.landing")
+        self.assertEqual(p.evaluate("state.used.blink"),0)
+        finger(1,e)
+        finger(1,e,-68,0)
+        self.wait("!!state.landing")
+        destination = p.evaluate("state.landing")
+        finger(1)
+        self.wait("state.used.blink===1")
+        self.assertEqual(destination,p.evaluate("state.pos"))
+        self.assertEqual(p.evaluate("[scrollX,scrollY]"),[0,0])
+        self.click("menu")
+        self.wait("state.paused")
+        self.click("settings")
+        p.select_option('[data-pref=mode]',"desktop")
+        expect(p.locator("#stick")).to_be_hidden()
+        p.select_option('[data-pref=mode]',"touch")
+        self.click("back")
+        self.wait("!state.paused")
+        p.set_viewport_size({"width":390,"height":844})
+        expect(p.locator("#rotate")).to_be_visible()
+        p.set_viewport_size({"width":844,"height":390})
+        self.assertEqual(p.evaluate("state.used.blink"),1)
+        self.click("menu")
+        self.click("exit")
+        self.wait("state.mode==='menu'")
+        self.click("brief")
+        self.click("chapter-6")
+        self.wait("state.chapter===6")
+        self.snap("mobile-story")
+        self.click("home")
+        self.wait("state.mode==='menu'")
+        self.click("exam")
+        self.click("power-summon")
+        self.click("begin")
+        self.wait("state.mode==='exam'")
+        expect(p.locator("#timer-power")).to_contain_text("命運召喚")
+        self.snap("mobile-exam")
+        self.assertFalse(self.errors,self.errors[:3])
 
     def test_controls(self):
         p = self.page

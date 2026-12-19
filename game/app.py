@@ -135,9 +135,11 @@ class Session:
         elif action == "pause":
             g.paused = m.get("value") is True
             g.path.clear()
-            g.held = 0
+            g.held = g.stick_until = 0
+            g.blink_aim = None
         elif action == "blur":
-            g.held = 0
+            g.held = g.stick_until = 0
+            g.blink_aim = None
             g.path.clear()
         elif (
             action == "speed"
@@ -278,7 +280,8 @@ async def play(ws: WebSocket):
         session.stop_replay()
         session.disconnected = time.monotonic()
         if session.game:
-            session.game.held = 0
+            session.game.held = session.game.stick_until = 0
+            session.game.blink_aim = None
             session.game.path.clear()
         with suppress(asyncio.CancelledError, WebSocketDisconnect, ValueError):
             await receiver

@@ -108,7 +108,7 @@ export function overlay(floor) {
   return (g, b, settings, input, hover, board) => {
     // Paint stationary aim and HP once per Core update, independently of rAF.
     const animated = g.effects.length || g.path.length || g.phantom || g.buff.zone || g.buff.empower;
-    const key = animated ? '' : [g.id,g.mode,g.pos,g.aim,g.preview,input.aim,input.casting,hover,settings.range,
+    const key = animated ? '' : [g.id,g.mode,g.pos,g.aim,g.preview,g.landing,input.destination,input.aim,input.casting,hover,settings.range,
       g.brief?.index,g.brief?.ready,g.tools.count,g.tools.level,board ? '' : JSON.stringify(g.damage)].join('|');
     if (key && key === previous && board === lastBoard) return;
     previous = key;
@@ -139,12 +139,13 @@ export function overlay(floor) {
       ring(g.path.at(-1), 1, '#72ffdb');
     }
     if (g.locked) sector(...g.locked.slice(0, 4), '#fff4bd');
-    else if (input.casting || settings.range && hover === 'blink') {
+    if (input.casting || !g.locked && settings.range && hover === 'blink') {
       ring(g.pos, b.blink.range, '#5befff', true);
-      ring(input.aim, 2, '#fff');
-    } else if (settings.range && ['sweep', 'zone'].includes(hover)) {
+      if (!document.documentElement.classList.contains('touch')) ring(input.aim, 2, '#fff');
+      if (input.destination && g.landing) ring(g.landing, 3.5, '#71ffcb', true);
+    } else if (!g.locked && settings.range && ['sweep', 'zone'].includes(hover)) {
       ring(g.pos, hover === 'sweep' ? b.sweep.range : b.attack.range * b.zone.attack.scale, '#eac3ff', true);
-    } else if (settings.range) sector(g.pos, g.aim, range, b.attack.arc, '#bdabef');
+    } else if (!g.locked && settings.range) sector(g.pos, g.aim, range, b.attack.arc, '#bdabef');
     for (const [i, target] of Object.entries(g.targets)) {
       const hp = Math.max(0, b.hp - (g.damage[i] || 0));
       const [x, y] = xy(target.pos);

@@ -1,12 +1,13 @@
 <!doctype html>
 <html lang="zh-Hant">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>ER Command · Reaper's Challenge</title>
 <link rel="icon" href="data:,">
 <link rel="preload" as="image" href="/art/poster">
 <link rel="stylesheet" href="/eos/style.css"><link rel="stylesheet" href="/eos/dashboard.css">
 <link rel="stylesheet" href="/ui/game.css">
+<link rel="stylesheet" href="/ui/mobile.css">
 </head>
 <body>
 <main id="home">
@@ -29,6 +30,7 @@
 </main>
 <main id="arena" hidden>
   <header>
+    <button id="stats-toggle" aria-expanded="false">資訊</button><span id="timer-power"></span>
     <div id="score"></div><div id="time"></div>
     <div class="vitals"><i id="led"></i><strong id="load"></strong><button data-do="menu">選單 Esc</button></div>
   </header>
@@ -43,7 +45,9 @@
       <section id="feed"><small>即時紀錄　 /　 LIVE</small><div id="log"></div></section>
     </aside>
   </div>
+  <div id="rotate">↻　建議將手機轉為橫向遊玩</div>
   <div id="tray">
+    <button id="stick" aria-label="移動搖桿"><i></i></button>
     <div id="energy"></div><div id="abilities"></div><div id="controls"></div>
   </div>
   <div id="storybar" hidden></div>
