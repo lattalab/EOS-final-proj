@@ -16,7 +16,10 @@ ROOT = Path(__file__).resolve().parents[2]
 class Browser(unittest.TestCase):
     def setUp(self):
         self.process = subprocess.Popen(
-            [sys.executable, "-m", "game.app"], cwd=ROOT, stdout=subprocess.PIPE, text=True
+            [sys.executable, "-m", "game.app"],
+            cwd=ROOT,
+            stdout=subprocess.PIPE,
+            text=True,
         )
         self.addCleanup(self.stop)
         url = self.process.stdout.readline().split("http://")[1].split()[0]
@@ -28,7 +31,10 @@ class Browser(unittest.TestCase):
         self.page = p = self.browser.new_page(viewport={"width": 1366, "height": 768})
         self.errors = []
         p.on("pageerror", lambda e: self.errors.append(str(e)))
-        p.on("console", lambda e: self.errors.append(e.text) if e.type == "error" else None)
+        p.on(
+            "console",
+            lambda e: self.errors.append(e.text) if e.type == "error" else None,
+        )
         p.set_default_timeout(7000)
         p.add_init_script("""const Original=WebSocket;
             window.WebSocket=class extends Original {
@@ -66,12 +72,14 @@ class Browser(unittest.TestCase):
 
     def test_real_round(self):
         p = self.page
-        self.assertTrue(p.evaluate("""async () => { const el = document.querySelector("#portrait .king");
+        self.assertTrue(
+            p.evaluate("""async () => { const el = document.querySelector("#portrait .king");
           const url = getComputedStyle(el).backgroundImage.split('"')[1]; const img=new Image();
-          img.src=url; await img.decode(); return img.naturalWidth===1672 && img.naturalHeight===941; }"""))
+          img.src=url; await img.decode(); return img.naturalWidth===1672 && img.naturalHeight===941; }""")
+        )
         self.snap("menu")
         self.click("exam")
-        self.assertEqual(p.locator("#seed").count(),0)
+        self.assertEqual(p.locator("#seed").count(), 0)
         self.assertTrue(p.locator('[data-do="power-curse"]').is_disabled())
         self.click("power-summon")
         self.snap("opening")
@@ -84,7 +92,7 @@ class Browser(unittest.TestCase):
         self.wait("state.paused")
         frozen = p.evaluate("[state.t,board.simulation.clock_ms,state.powerAt]")
         p.wait_for_timeout(500)
-        self.assertEqual(frozen,p.evaluate("[state.t,board.simulation.clock_ms,state.powerAt]"))
+        self.assertEqual(frozen, p.evaluate("[state.t,board.simulation.clock_ms,state.powerAt]"))
         p.keyboard.press("Escape")
         self.wait("!state.paused")
         self.snap("exam")
@@ -93,7 +101,11 @@ class Browser(unittest.TestCase):
         self.assertFalse(self.errors, self.errors[:3])
         self.wait("state.t>=22", 30000)
         box = p.locator("#floor").bounding_box()
-        p.mouse.click(box["x"] + box["width"] * 0.12, box["y"] + box["height"] * 0.34, button="right")
+        p.mouse.click(
+            box["x"] + box["width"] * 0.12,
+            box["y"] + box["height"] * 0.34,
+            button="right",
+        )
         self.wait("state.pos[1]<36")
         p.mouse.move(box["x"] + box["width"] * 0.08, box["y"] + box["height"] * 0.23)
         p.keyboard.press("r")
@@ -108,7 +120,12 @@ class Browser(unittest.TestCase):
         self.wait("state.phantom", 140000)
         self.snap("final")
         self.wait("state.ended", 40000)
-        print("Round seconds", time.monotonic() - start, p.evaluate("state.stats"), flush=True)
+        print(
+            "Round seconds",
+            time.monotonic() - start,
+            p.evaluate("state.stats"),
+            flush=True,
+        )
         self.assertEqual(p.evaluate("state.t"), 180)
         print("Score", p.evaluate("state.score"))
         self.assertEqual(
@@ -120,7 +137,7 @@ class Browser(unittest.TestCase):
         self.assertEqual(p.evaluate("state.successes"), 11)
         self.assertEqual(p.evaluate("state.stats.summoned.length"), 11)
         expect(p.locator("#finale")).to_be_visible()
-        self.wait("document.querySelector('#panel').open",9000)
+        self.wait("document.querySelector('#panel').open", 9000)
         expect(p.locator("#panel")).to_contain_text("考核結算")
         self.snap("result")
         self.click("hospital")
@@ -128,11 +145,15 @@ class Browser(unittest.TestCase):
         self.snap("hospital")
         self.click("performance")
         expect(p.locator("#panel")).to_contain_text("普攻命中率")
-        self.assertTrue(p.evaluate("document.querySelector('#panel').scrollWidth <= document.querySelector('#panel').clientWidth"))
+        self.assertTrue(
+            p.evaluate(
+                "document.querySelector('#panel').scrollWidth <= document.querySelector('#panel').clientWidth"
+            )
+        )
         self.click("begin")
         self.wait("!state.ended && state.t<3")
         self.assertEqual(p.evaluate("state.used.attack"), 0)
-        self.assertNotEqual(p.evaluate("state.seed"),seed)
+        self.assertNotEqual(p.evaluate("state.seed"), seed)
         self.assertEqual(p.evaluate("state.score"), 0)
         p.keyboard.press("Escape")
         self.click("exit")
@@ -147,9 +168,11 @@ class Browser(unittest.TestCase):
 
     def test_controls(self):
         p = self.page
-        self.assertTrue(p.evaluate("""async () => { const el = document.querySelector("#portrait .king");
+        self.assertTrue(
+            p.evaluate("""async () => { const el = document.querySelector("#portrait .king");
           const url = getComputedStyle(el).backgroundImage.split('"')[1]; const img=new Image();
-          img.src=url; await img.decode(); return img.naturalWidth===1672 && img.naturalHeight===941; }"""))
+          img.src=url; await img.decode(); return img.naturalWidth===1672 && img.naturalHeight===941; }""")
+        )
         self.snap("menu")
         self.click("exam")
         self.click("power-disturb")
@@ -208,6 +231,12 @@ class Browser(unittest.TestCase):
         p.keyboard.down("q")
         p.keyboard.up("q")
         self.wait("state.used.sweep===1")
+        self.click("lab-disturb")
+        self.wait("state.mode==='lab' && state.power==='disturb'")
+        self.assertEqual(p.evaluate("state.score"), 0)
+        self.click("practice")
+        self.wait("state.mode==='practice' && !state.power")
+        self.assertFalse(p.evaluate("state.tools.instant"))
         self.click("menu")
         self.click("exit")
         self.wait("state.mode==='menu'")
@@ -217,7 +246,11 @@ class Browser(unittest.TestCase):
         self.click("tutorial")
         self.wait("state.mode==='tutorial'")
         box = p.locator("#floor").bounding_box()
-        p.mouse.click(box["x"] + box["width"] * 0.16, box["y"] + box["height"] * 0.49, button="right")
+        p.mouse.click(
+            box["x"] + box["width"] * 0.16,
+            box["y"] + box["height"] * 0.49,
+            button="right",
+        )
         self.wait("state.step===1")
         expect(p.locator("#context")).to_contain_text("A 揮刀")
         self.snap("tutorial")
@@ -231,7 +264,8 @@ class Browser(unittest.TestCase):
         self.click("reset")
         self.click("back")
         self.assertEqual(
-            p.evaluate("JSON.parse(localStorage['reaper.v1.settings']).keys.blink"), "KeyE"
+            p.evaluate("JSON.parse(localStorage['reaper.v1.settings']).keys.blink"),
+            "KeyE",
         )
         self.assertFalse(self.errors, self.errors[:3])
 
@@ -248,7 +282,7 @@ class Browser(unittest.TestCase):
             t = p.evaluate("board.simulation.clock_ms")
             self.click("voice")
             p.wait_for_timeout(300)
-            self.assertEqual(p.evaluate("board.simulation.clock_ms"),t)
+            self.assertEqual(p.evaluate("board.simulation.clock_ms"), t)
             self.click("next")
             self.wait("state.brief.index===1 && state.brief.ready")
             self.assertFalse(p.evaluate("state.brief.error"))
@@ -266,8 +300,10 @@ class Browser(unittest.TestCase):
                 p.select_option("#speed", "4")
                 self.wait("board.simulation.speed===4")
                 self.click("next")
-                self.wait("state.brief.index===2 && state.brief.ready",15000)
-                self.assertTrue(p.evaluate("board.queue.some(r=>r.level===5 && r.effective_priority===4)"))
+                self.wait("state.brief.index===2 && state.brief.ready", 15000)
+                self.assertTrue(
+                    p.evaluate("board.queue.some(r=>r.level===5 && r.effective_priority===4)")
+                )
                 self.click("auto")
                 self.click("auto")
             if i == 8:

@@ -1,4 +1,6 @@
-import {routeHint} from './briefing.js';
+import {
+  routeHint
+} from './briefing.js';
 // Procedural sound and score. No audio assets or network requests.
 let ctx, beat = 0;
 export function sound(settings, awakened) {
@@ -26,7 +28,7 @@ export function sound(settings, awakened) {
     const note = [146.83, 220, 293.66, 329.63, 174.61, 261.63, 220, 196, 130.81, 196, 261.63, 329.63, 110,
       164.81, 220, 246.94
     ][beat++ % 16];
-    if (awakened()) play(note*2, .4, "music", .26);
+    if (awakened()) play(note * 2, .4, "music", .26);
     play(note, 1.5, 'music');
     if (beat % 4 === 1) play(note / 2, 2.4, 'music');
   }, 520);
@@ -37,9 +39,9 @@ export function sound(settings, awakened) {
       play(970, .75, 'hospital');
       play(740, 1, 'hospital', .14);
     } else if (kind === 'attack') play(390, .35, 'fx', 0, 52);
-    else if (kind === 'miss') play(190,.1,'fx',0,88);
-    else if (kind === 'assessed') play(530,.3,'hospital',0,830);
-    else if (kind === 'bonus') play(320,.8,'fx',0,1250);
+    else if (kind === 'miss') play(190, .1, 'fx', 0, 88);
+    else if (kind === 'assessed') play(530, .3, 'hospital', 0, 830);
+    else if (kind === 'bonus') play(320, .8, 'fx', 0, 1250);
     else if (kind === 'hit') play(115, .14);
     else if (kind === 'score' || kind === 'practice') play(660, .28, 'fx', 0, 990);
     else if (['sweep', 'empower', 'zone', 'blink', 'awaken'].includes(kind)) {
@@ -61,6 +63,15 @@ export function overlay(floor) {
   canvas.height = 1000;
   floor.append(canvas);
   const c = canvas.getContext('2d');
+  let previous = '', lastBoard;
+  new ResizeObserver(([entry]) => {
+    const {width,height} = entry.contentRect;
+    if (!width || !height) return;
+    canvas.width = Math.min(1600, Math.ceil(width * devicePixelRatio));
+    canvas.height = Math.min(1000, Math.ceil(height * devicePixelRatio));
+    c.setTransform(canvas.width / 1600,0,0,canvas.height / 1000,0,0);
+    previous = '';
+  }).observe(floor);
   const xy = p => [p[0] * 16, p[1] * 10];
 
   function ring(point, r, color, fill = false, start = 0, end = Math.PI * 2) {
@@ -95,15 +106,27 @@ export function overlay(floor) {
     c.fillText(s, x, y - offset);
   }
   return (g, b, settings, input, hover, board) => {
+    // Paint stationary aim and HP once per Core update, independently of rAF.
+    const animated = g.effects.length || g.path.length || g.phantom || g.buff.zone || g.buff.empower;
+    const key = animated ? '' : [g.id,g.mode,g.pos,input.aim,input.casting,hover,settings.range,
+      g.brief?.index,g.brief?.ready,g.tools.count,g.tools.level,board ? '' : JSON.stringify(g.damage)].join('|');
+    if (key && key === previous && board === lastBoard) return;
+    previous = key;
+    lastBoard = board;
     c.clearRect(0, 0, 1600, 1000);
     if (!g || g.ended) return;
     if (g.chapter) {
-      routeHint(c,board,g.brief.focus);
+      routeHint(c, board, g.brief.focus);
       return;
     }
+    const interrupted = board?.tasks.find(t => t.preempted_task && t.nurse);
+    if (interrupted) routeHint(c, board, {
+      task: interrupted.id
+    });
     const range = b.attack.range * (g.buff.zone ? b.zone.attack.scale : 1);
     if (g.buff.zone) ring(g.pos, range, '#f580ee', true);
     if (g.buff.empower) ring(g.pos, 5, '#ffd16f', true);
+    if (g.phantom && settings.effects) ring(g.pos, 6 + Math.sin(g.t * 5), '#c489ff', true);
     if (g.path.length) {
       c.beginPath();
       c.moveTo(...xy(g.pos));
@@ -115,7 +138,7 @@ export function overlay(floor) {
       c.setLineDash([]);
       ring(g.path.at(-1), 1, '#72ffdb');
     }
-    if (g.locked) sector(...g.locked.slice(0,4), '#fff4bd');
+    if (g.locked) sector(...g.locked.slice(0, 4), '#fff4bd');
     else if (input.casting || settings.range && hover === 'blink') {
       ring(g.pos, b.blink.range, '#5befff', true);
       ring(input.aim, 2, '#fff');
@@ -123,31 +146,37 @@ export function overlay(floor) {
       ring(g.pos, hover === 'sweep' ? b.sweep.range : b.attack.range * b.zone.attack.scale, '#eac3ff', true);
     } else if (settings.range) sector(g.pos, input.aim, range, b.attack.arc, '#bdabef');
     for (const [i, target] of Object.entries(g.targets)) {
-      const hp = Math.max(0,b.hp-(g.damage[i]||0));
-      const [x,y] = xy(target.pos);
+      const hp = Math.max(0, b.hp - (g.damage[i] || 0));
+      const [x, y] = xy(target.pos);
       c.fillStyle = '#211328ed';
-      c.fillRect(x-29,y-54,58,10);
-      c.fillStyle = g.active[i]?'#ff4c65':target.protected?'#aba3bf':'#70efc2';
-      c.fillRect(x-27,y-52,54*hp/b.hp,6);
+      c.fillRect(x - 29, y - 54, 58, 10);
+      c.fillStyle = g.active[i] ? '#ff4c65' : target.protected ? '#aba3bf' : '#70efc2';
+      c.fillRect(x - 27, y - 52, 54 * hp / b.hp, 6);
       c.fillStyle = '#211328';
-      for (let n=1;n<4;n++) c.fillRect(x-27+13.5*n,y-52,2,6);
+      for (let n = 1; n < 4; n++) c.fillRect(x - 27 + 13.5 * n, y - 52, 2, 6);
       if (g.active[i]) text(target.pos, 'SOS ' + Math.ceil(g.active[i][1] - g.t) + 's', '#ff778f', 61);
       else if (g.shields[i] > g.t) text(target.pos, '◇ ' + Math.ceil(g.shields[i] - g.t), '#88ffe8', 61);
-      else if (g.damage[i]) text(target.pos, 'L'+target.level+' · '+hp, '#ffd6f3', 59);
+      else if (g.damage[i]) text(target.pos, 'L' + target.level + ' · ' + hp, '#ffd6f3', 59);
     }
     for (const [, time, kind, pos, val] of g.effects) {
       const a = g.t - time;
-      if (!settings.effects && !['score','hit','practice','protected','miss','bonus','assessed'].includes(kind)) continue;
+      if (!settings.effects && !['score', 'hit', 'practice', 'protected', 'miss', 'bonus', 'assessed'].includes(
+          kind)) continue;
       c.save();
       c.globalAlpha = Math.max(0, 1 - a);
       if (kind === 'attack') {
-        if (a < val[2] || a >= val[2]+val[3]) { c.restore(); continue; }
-        const angle = Math.atan2(val[0][1]-pos[1],1.6*(val[0][0]-pos[0]));
-        const width = b.attack.arc*Math.PI/180;
-        const end = angle-width/2+width*Math.min(1,(a-val[2])*2/val[3]);
+        if (a < val[2] || a >= val[2] + val[3]) {
+          c.restore();
+          continue;
+        }
+        const angle = Math.atan2(val[0][1] - pos[1], 1.6 * (val[0][0] - pos[0]));
+        const width = b.attack.arc * Math.PI / 180;
+        const end = angle - width / 2 + width * Math.min(1, (a - val[2]) * 2 / val[3]);
         c.beginPath();
-        c.arc(...xy(pos),val[1]*9,angle-width/2,end);
-        c.lineWidth=10; c.strokeStyle='#ffe3ff'; c.stroke();
+        c.arc(...xy(pos), val[1] * 9, angle - width / 2, end);
+        c.lineWidth = 10;
+        c.strokeStyle = '#ffe3ff';
+        c.stroke();
         c.globalAlpha = a < val[2] ? .3 : Math.max(0, 1 - (a - val[2]) / val[3]);
         sector(pos, val[0], val[1], b.attack.arc, '#fff4bd');
       } else if (kind === 'sweep') ring(pos, b.sweep.range * Math.min(1, a * 3), '#d778ff', true);
@@ -159,22 +188,23 @@ export function overlay(floor) {
         c.lineWidth = 7;
         c.stroke();
       } else if (kind === 'miss' || kind === 'protected') {
-        if (settings.pop) text(pos,kind === 'miss'?'MISS':'PROTECTED · '+val,'#fff',78+40*a);
+        if (settings.pop) text(pos, kind === 'miss' ? 'MISS' : 'PROTECTED · ' + val, '#fff', 78 + 40 * a);
       } else if (kind === 'assessed' || kind === 'bonus') {
         const saved = kind === 'assessed';
-        c.globalAlpha=Math.max(0,1-a/1.5);
-        if(settings.pop) text(pos,saved?'救援成功':'靈魂收割',saved?'#77ffa5':'#eda2ff',130+75*a);
-        if(settings.effects) {
-          const [x,y]=xy(pos);
-          c.fillStyle=saved?'#69ffa5':'#d99cff';
-          for(let i=0;i<10;i++) {
+        c.globalAlpha = Math.max(0, 1 - a / 1.5);
+        if (settings.pop) text(pos, saved ? '救援成功' : '靈魂收割', saved ? '#77ffa5' : '#eda2ff', 130 + 75 * a);
+        if (settings.effects) {
+          const [x, y] = xy(pos);
+          c.fillStyle = saved ? '#69ffa5' : '#d99cff';
+          for (let i = 0; i < 10; i++) {
             c.beginPath();
-            c.arc(x+Math.cos(i*2.4)*a*43,y-40-a*85+Math.sin(i*2.4)*a*40,i===0?10:4,0,Math.PI*2);
+            c.arc(x + Math.cos(i * 2.4) * a * 43, y - 40 - a * 85 + Math.sin(i * 2.4) * a * 40, i === 0 ? 10 : 4,
+              0, Math.PI * 2);
             c.fill();
           }
         }
       } else if (['score', 'hit', 'practice'].includes(kind)) {
-        if (kind==='hit' && a<.2 && settings.effects) ring(pos,4,'#fff',true);
+        if (kind === 'hit' && a < .2 && settings.effects) ring(pos, 4, '#fff', true);
         if (settings.pop) text(pos, kind === 'score' ? '+' + val : kind === 'hit' ? '−' + val : '危機！',
           '#ffda82', 95 + a * 60);
       } else ring(pos, 3 + 10 * a, '#ffe3ff', true);

@@ -115,8 +115,12 @@ class Hospital:
         self.refresh()
 
     def challenge(self, patient):
-        if any(t["status"] != "done" and t["patient_id"] == patient and
-               (t["kind"] in ("aid", "site") or t["handoff"]) for t in self.state["tasks"]):
+        if any(
+            t["status"] != "done"
+            and t["patient_id"] == patient
+            and (t["kind"] in ("aid", "site") or t["handoff"])
+            for t in self.state["tasks"]
+        ):
             return None
         try:
             task = self.call("EPOCH", self.state["instance"], "EMERGENCY", patient)
@@ -132,7 +136,11 @@ class Hospital:
         task = next((t for t in s["tasks"] if t["id"] == task_id), None)
         if not task or task["status"] == "done" or task["auto_managed"]:
             return
-        action = {"assigned": "accept", "en_route": "arrive", "arrived": "complete"}.get(task["status"])
+        action = {
+            "assigned": "accept",
+            "en_route": "arrive",
+            "arrived": "complete",
+        }.get(task["status"])
         value = 0
         if not action or not task["nurse"]:
             return
@@ -144,7 +152,16 @@ class Hospital:
         elif action == "complete" and s["clock_ms"] - task["arrived_ms"] < 2000:
             return
         try:
-            self.call("TASK", task["nurse"], task_id, task["lease"], action, value, 0, s["instance"])
+            self.call(
+                "TASK",
+                task["nurse"],
+                task_id,
+                task["lease"],
+                action,
+                value,
+                0,
+                s["instance"],
+            )
         except Rejected as exc:
             if str(exc) not in ("transition", "assignment", "location", "active_aid"):
                 raise

@@ -1,5 +1,6 @@
 """Bounded examination metrics sampled on the simulation clock."""
 
+
 class Metrics:
     def __init__(self, s):
         self.duration = dict.fromkeys(("GREEN", "YELLOW", "RED"), 0)
@@ -8,8 +9,11 @@ class Metrics:
         self.ticks = 0
         self.discharged = set()
         self.before = self.departed(s)
-        self.baseline = (s["statistics"]["preempted"], s["performance"]["resumed"],
-                         s["performance"]["visits_done"])
+        self.baseline = (
+            s["statistics"]["preempted"],
+            s["performance"]["resumed"],
+            s["performance"]["visits_done"],
+        )
         self.summoned = {}
         self.sos = set()
         self.interruptions = set()
@@ -44,9 +48,16 @@ class Metrics:
 
     def report(self, s):
         waits = [r["wait_seconds"] for r in s["clinic_schedule"]["queues"]["general"]]
-        return dict(timeline="".join(self.timeline), duration=self.duration,
-                    utilization={k:round(100*v/self.ticks, 1) for k,v in self.busy.items()},
-                    final=s["resource_load"]["state"], discharged=len(self.discharged),
-                    waiting=len(waits), mean=round(sum(waits)/len(waits),1) if waits else None,
-                    longest=max(waits,default=None), summoned=list(self.summoned.values()),
-                    related=len(self.interruptions), backlog=self.backlog)
+        return {
+            "timeline": "".join(self.timeline),
+            "duration": self.duration,
+            "utilization": {k: round(100 * v / self.ticks, 1) for k, v in self.busy.items()},
+            "final": s["resource_load"]["state"],
+            "discharged": len(self.discharged),
+            "waiting": len(waits),
+            "mean": round(sum(waits) / len(waits), 1) if waits else None,
+            "longest": max(waits, default=None),
+            "summoned": list(self.summoned.values()),
+            "related": len(self.interruptions),
+            "backlog": self.backlog,
+        }

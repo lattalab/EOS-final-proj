@@ -18,11 +18,25 @@ import {
   sound
 } from './effects.js';
 
-import {lessonHTML,highlight} from './briefing.js';
-import {art, replacements, narrator} from './art.js';
-import {performancePage, hospitalPage} from './report.js';
-$('#portrait').innerHTML = art('king','戴著歪皇冠、懶洋洋地靠在桌上的死神大王') + '<strong>✦　死神大王　✦</strong><small>THE GRIM REAPER KING</small>';
-if (replacements.intern) document.documentElement.style.setProperty('--intern', 'url(' + replacements.intern + ')');
+import {
+  lessonHTML,
+  highlight
+} from './briefing.js';
+import {
+  art,
+  replacements,
+  narrator
+} from './art.js';
+import {
+  performancePage,
+  hospitalPage
+} from './report.js';
+$('#portrait').innerHTML = art('king', '戴著歪皇冠、懶洋洋地靠在桌上的死神大王') +
+  '<strong>✦　死神大王　✦</strong><small>THE GRIM REAPER KING</small>';
+if (replacements.intern) {
+  document.documentElement.classList.add('intern-art');
+  document.documentElement.style.setProperty('--intern', 'url(' + replacements.intern + ')');
+}
 const storage = 'reaper.v1.';
 
 function read(key, fallback) {
@@ -80,7 +94,7 @@ for (let i = 0; i < 10; i++) {
   $('#beds').insertAdjacentHTML('beforeend', `<div class="bed" data-slot="B${suffix}">B${suffix}</div>`);
   $('#waiting-bays').insertAdjacentHTML('beforeend',
     `<div class="bay-slot" data-slot="W${suffix}" style="--bay-column:${i%5};--bay-row:${Math.floor(i/5)}">W${suffix}</div>`
-    );
+  );
 }
 for (const [parent, codes] of [
     ['#triage-slots', ['TR01', 'TR02']],
@@ -98,7 +112,9 @@ const lights = {
   RED: '高負載'
 };
 const narratorUI = narrator(() => prefs);
-let dialogue, power = 'disturb', endTimer, narrationKey = '', autoAt = 0;
+let dialogue, power = 'disturb',
+  endTimer, narrationKey = '',
+  autoAt = 0;
 const symbols = {
   attack: '☾',
   sweep: '✧',
@@ -111,7 +127,7 @@ let b, story, scenarios, ws, g, board, selected = '',
   lastFx = 0,
   context = '',
   auto = false;
-let showExam=false;
+let showExam = false;
 let prevBoard, lastHud = 0,
   lastLog = -1;
 let toastTimer, page = '',
@@ -219,14 +235,16 @@ function settings() {
     ['音效', [
       ['master', '主音量'],
       ['music', '背景音樂'],
-      ['voice','大王語音'], ['mute','靜音語音'],
+      ['voice', '大王語音'],
+      ['mute', '靜音語音'],
       ['fx', '攻擊與技能'],
       ['hospital', '醫院事件']
     ]],
     ['畫面', [
       ['effects', '技能特效'],
       ['shake', '畫面震動'],
-      ['pop', '浮動傷害與分數'], ['smooth','流暢特效（30 FPS）'],
+      ['pop', '浮動傷害與分數'],
+      ['smooth', '流暢特效（30 FPS）'],
       ['scale', 'HUD 比例'],
       ['fps', '顯示 FPS']
     ]],
@@ -274,13 +292,17 @@ function bind(action) {
 }
 
 let reportEntry;
+
 function report(entry, hospital = false) {
   reportEntry = entry;
   const history = !g?.ended;
-  const nav = button('performance','死神表現', hospital?'':'prime') + button('hospital','醫院表現',hospital?'prime':'');
-  const controls = history ? button('history','返回歷史成績') : button('begin','再考一次','prime') + button('home','返回主選單');
+  const nav = button('performance', '死神表現', hospital ? '' : 'prime') + button('hospital', '醫院表現', hospital ?
+    'prime' : '');
+  const controls = history ? button('history', '返回歷史成績') : button('begin', '再考一次', 'prime') + button('home',
+    '返回主選單');
   const content = hospital ? hospitalPage(entry, lights) : performancePage(entry, b, best(), dialogue);
-  open(history?'成績明細':'考核結算', '<nav>'+nav+'</nav>'+content+'<nav>'+controls+'</nav>',history?'record':'summary');
+  open(history ? '成績明細' : '考核結算', '<nav>' + nav + '</nav>' + content + '<nav>' + controls + '</nav>', history ?
+    'record' : 'summary');
   if (!hospital && !history) narratorUI.speak(dialogue.rank[entry.rank[0]]);
 }
 
@@ -290,12 +312,12 @@ function finish() {
   page = 'ending';
   const el = $('#finale');
   el.hidden = false;
-  el.innerHTML = art('laughing')+'<h2>考核結束</h2><p>'+dialogue.finish+'</p>';
+  el.innerHTML = art('laughing') + '<h2>考核結束</h2><p>' + dialogue.finish + '</p>';
   narratorUI.speak(dialogue.finish);
   endTimer = setTimeout(() => {
     el.hidden = true;
     if (g?.ended) summary();
-  },5000);
+  }, 5000);
 }
 
 function summary() {
@@ -306,7 +328,11 @@ function summary() {
     points,
     outcomes,
     used,
-    stats, hits, triggers, successes, power: chosen
+    stats,
+    hits,
+    triggers,
+    successes,
+    power: chosen
   } = g;
   let entry = records.find(r => r.id === id);
   if (!entry) {
@@ -317,7 +343,11 @@ function summary() {
       points,
       outcomes,
       used,
-      stats, hits, triggers, successes, power: chosen,
+      stats,
+      hits,
+      triggers,
+      successes,
+      power: chosen,
       record: score > best() || !records.length,
       date: new Date().toLocaleString('zh-TW')
     };
@@ -335,23 +365,28 @@ function history() {
 }
 
 function chapters() {
-  open('死神大王的簡報', story.map(({title}, i) => button('chapter-' + (i + 1), `0${i+1}　${title}`, 'row')).join('') +
+  open('死神大王的簡報', story.map(({
+      title
+    }, i) => button('chapter-' + (i + 1), `0${i+1}　${title}`, 'row')).join('') +
     button('playAll', '自動播放', 'prime') + button('back', '返回'));
 }
 
 function quote(text, face = 'laughing') {
-  return '<div class="quote">'+art(face,'死神大王')+'<div><small>死神大王</small><p>'+text+'</p></div>'+button('voice','重聽')+'</div>';
+  return '<div class="quote">' + art(face, '死神大王') + '<div><small>死神大王</small><p>' + text + '</p></div>' + button(
+    'voice', '重聽') + '</div>';
 }
 
 function exam() {
   open('實習生考核　·　180 秒', quote(dialogue.opening) +
     '<div class="phases"><b>0 – 150 秒　走廊追擊</b><b>最後 30 秒　幻影覺醒</b></div>' +
-    '<p class="keys">'+actions.map(a => '<kbd>'+key(a)+'</kbd> '+names[a]).join('　')+'</p><p>'+help()+'</p>' +
+    '<p class="keys">' + actions.map(a => '<kbd>' + key(a) + '</kbd> ' + names[a]).join('　') + '</p><p>' +
+  help() + '</p>' +
     '<h3>選擇一項冥界權能　<small>自動發動 · 不消耗 EP</small></h3><div class="powers">' +
-    Object.entries(b.powers).map(([id,spec])=>`<button data-do="power-${id}" ${spec.enabled?'':'disabled'} aria-pressed="${power===id}">
+    Object.entries(b.powers).map(([id, spec]) => `<button data-do="power-${id}" ${spec.enabled?'':'disabled'} aria-pressed="${power===id}">
     ${art(id)}<b>${spec.label}</b><small>${spec.enabled?'每 '+spec.interval+' 秒':'尚未支援'}</small>
-    ${({disturb:'最多 3 次合法 SOS',summon:'額外召喚 1 輛救護車',curse:'診間進度減速'})[id]}</button>`).join('')+
-    '</div><nav>'+button('begin','開始 180 秒考核','prime')+button('tutorial','先看教學')+button('back','返回')+'</nav>', 'exam');
+    ${({disturb:'最多 3 次合法 SOS',summon:'額外召喚 1 輛救護車',curse:'診間進度減速'})[id]}</button>`).join('') +
+    '</div><nav>' + button('begin', '開始 180 秒考核', 'prime') + button('tutorial', '先看教學') + button('back', '返回') +
+    '</nav>', 'exam');
   narratorUI.speak(dialogue.opening);
 }
 const handlers = {
@@ -365,7 +400,7 @@ const handlers = {
   begin: () => start('exam'),
   voice: () => narratorUI.speak(),
   performance: () => report(reportEntry),
-  hospital: () => report(reportEntry,true),
+  hospital: () => report(reportEntry, true),
   training: () => open('冥界訓練場', '<p>假人可以反覆練習，不計入正式成績。</p>' + button('tutorial', '引導式教學', 'prime') + button(
     'practice', '自由訓練') + button('back', '返回')),
   tutorial: () => start('tutorial'),
@@ -375,7 +410,7 @@ const handlers = {
     send('skip');
   },
   about: () => open('關於專題',
-    '<p>ER Command: Reaper’s Challenge</p><p>EOS 期末專題的單人延伸遊戲。C Core 管理醫院排程與資源，Python 負責考核規則，瀏覽器呈現模擬。印記、挑戰與分數均屬虛構，與實際醫療結果無關。</p>' +
+    '<p>ER Command: Reaper’s Challenge</p><p>EOS 期末專題的單人延伸遊戲。C Core 管理醫院排程與資源，Python 負責考核規則，瀏覽器呈現模擬。HP、危機與收割均屬虛構，與實際醫療結果無關。</p>' +
     button('back', '返回')),
   brief: chapters,
   playAll: () => {
@@ -384,25 +419,26 @@ const handlers = {
   },
   next: () => {
     if (!g.brief?.ready) return;
-    autoAt=0;
-    if (g.brief.index+1<story[g.chapter-1].steps.length) send('next');
+    autoAt = 0;
+    if (g.brief.index + 1 < story[g.chapter - 1].steps.length) send('next');
     else handlers.skipChapter();
   },
   skipChapter: () => {
-    if (g.chapter===8) { leave(); showExam = true; }
-    else start('story',g.chapter+1);
+    if (g.chapter === 8) {
+      leave();
+      showExam = true;
+    } else start('story', g.chapter + 1);
   },
-  prev: () => g.brief.index ? send('prev') : start('story',Math.max(1,g.chapter-1)),
+  prev: () => g.brief.index ? send('prev') : start('story', Math.max(1, g.chapter - 1)),
   replay: () => send('replay'),
   auto: () => {
     auto = !auto;
-    autoAt = performance.now()+4200;
+    autoAt = performance.now() + 4200;
     context = '';
   },
-  restart: () => open('重新考核？', '<p>本局進度將清除。</p>' + button('back','取消並繼續') + button('begin','確定重新考核','prime')),
+  restart: () => open('重新考核？', '<p>本局進度將清除。</p>' + button('back', '取消並繼續') + button('begin', '確定重新考核', 'prime')),
   exit: () => g.mode === 'exam' && prefs.confirm ?
-    open('退出考核？', '<p>未完成的成績不會保存。</p>' + button('back', '繼續考核', 'prime') + button('home', '確定退出')) :
-    leave(),
+    open('退出考核？', '<p>未完成的成績不會保存。</p>' + button('back', '繼續考核', 'prime') + button('home', '確定退出')) : leave(),
   reset: () => {
     prefs = {
       ...initial
@@ -426,11 +462,11 @@ document.addEventListener('click', e => {
   else if (op === 'record') report(records[arg]);
   else if (op === 'power' && b.powers[arg]?.enabled) {
     power = arg;
-    for (const el of panel.querySelectorAll('.powers button')) el.setAttribute('aria-pressed', String(el === target));
+    for (const el of panel.querySelectorAll('.powers button')) el.setAttribute('aria-pressed', String(el ===
+      target));
     panel.querySelector('.quote p').textContent = dialogue.powers[power];
     narratorUI.speak(dialogue.powers[power]);
-  }
-  else if (op === 'lab') start('lab',0,arg);
+  } else if (op === 'lab') start('lab', 0, arg);
   else if (op === 'chapter') start('story', Number(arg));
   else if (op === 'skill') {
     input.use(arg);
@@ -481,30 +517,38 @@ function tools() {
   const select = (k, n, min) =>
     `<label>${n}<select data-tool="${k}">${[0,1,2,3,4,5].filter(v=>v>=min).map(v=>`<option ${t[k]===v?'selected':''}>${v}</option>`).join('')}</select></label>`;
   return '<small>自由訓練　 /　 ∞</small>' + toggle('infinite', '無限 EP') + toggle('instant', '無技能 CD') +
-    toggle('unlimited', '不限領域次數') + toggle('phantom', '幻影覺醒') + select('count', '假人數量', 1) + select('level', '假人等級', 0) +
+    toggle('unlimited', '不限領域次數') + toggle('phantom', '幻影覺醒') + select('count', '假人數量', 1) + select('level', '假人等級',
+      0) +
     button('tool-resetEP', '補滿 EP') + button('tool-resetCD', '重置 CD') + button('tool-resetMarks', '重置 HP') + button(
       'tool-defaults', '恢復預設') + '<p>權能實測 · 另開獨立醫院，三分鐘後回到假人訓練</p>' +
-    button('lab-disturb','冥界騷動') + button('lab-summon','命運召喚');
+    button('lab-disturb', '冥界騷動') + button('lab-summon', '命運召喚');
 }
 
 function sidebar() {
-  const version = [g.mode, g.step, g.chapter, auto, g.brief?.index, g.brief?.ready, g.brief?.seek, board?.simulation.speed, JSON.stringify(g.tools)].join('-');
+  const version = [g.mode, g.step, g.chapter, auto, g.brief?.index, g.brief?.ready, g.brief?.seek, board?.simulation
+    .speed, JSON.stringify(g.tools)
+  ].join('-');
   if (context === version) return;
   context = version;
   $('#tray').hidden = !!g.chapter;
   $('#storybar').hidden = !g.chapter;
   if (g.chapter) {
-    const {side,controls,line} = lessonHTML(g,story,board.simulation.speed,button,quote,auto);
-    $('#context').innerHTML=side;
-    $('#storybar').innerHTML=controls;
+    const {
+      side,
+      controls,
+      line
+    } = lessonHTML(g, story, board.simulation.speed, button, quote, auto);
+    $('#context').innerHTML = side;
+    $('#storybar').innerHTML = controls;
     const id = g.id + '/' + g.brief.index;
-    if (g.brief.ready && g.brief.index>=g.brief.seek && narrationKey!==id) {
+    if (g.brief.ready && g.brief.index >= g.brief.seek && narrationKey !== id) {
       narratorUI.speak(line);
-      narrationKey=id;
-      autoAt=performance.now()+4200;
+      narrationKey = id;
+      autoAt = performance.now() + 4200;
     }
   } else {
-    $('#context').innerHTML = g.mode === 'tutorial' ? lesson() : g.mode === 'practice' ? tools() : g.mode==='lab'?button('practice','返回假人訓練'):'';
+    $('#context').innerHTML = g.mode === 'tutorial' ? lesson() : g.mode === 'practice' ? tools() : g.mode ===
+      'lab' ? button('practice', '返回假人訓練') : '';
     $('#abilities').innerHTML = actions.map(a => {
       const s = b[a];
       return `<button class="skill" data-do="skill-${a}" title="${names[a]} · CD ${s.cd}s"><kbd>${key(a)}</kbd>
@@ -518,6 +562,7 @@ function sidebar() {
 }
 
 const fragments = new WeakMap();
+
 function html(selector, value) {
   const el = $(selector);
   if (fragments.get(el) !== value) {
@@ -526,23 +571,35 @@ function html(selector, value) {
   }
 }
 
+function setText(element, value) {
+  if (element.textContent !== value) element.textContent = value;
+}
+
 function hud() {
   const remaining = Math.ceil(b.round - g.t);
   const passive = b.powers[g.power];
-  const next = Math.ceil(g.powerAt-g.t);
-  const caption = g.powerAt>=b.round?'本局已發動 '+g.triggers+' 次':next+'s';
-  html('#power',passive?`<div class="power ${next<=3?'ready':''}">${art(g.power)} <span>${passive.label}<br><small>${g.t<g.powerAt-passive.interval+2&&g.triggers?'已發動 · ':''}${caption}</small></span></div>`:'');
+  const next = Math.ceil(g.powerAt - g.t);
+  const caption = g.powerAt >= b.round ? '本局已發動 ' + g.triggers + ' 次' : next + 's';
+  html('#power', passive ?
+    `<div class="power ${next<=3?'ready':''}">${art(g.power)} <span>${passive.label}<br><small>${g.t<g.powerAt-passive.interval+2&&g.triggers?'已發動 · ':''}${caption}</small></span></div>` :
+    '');
   html('#score', g.chapter ? `<b>大王的簡報</b>　0${g.chapter} / 08` :
     `<b>${g.score.toString().padStart(4,'0')}</b>　${g.rank.join(' · ')}`);
   html('#time',
-    `<b>${g.mode==='exam'||g.mode==='lab'?clock(remaining):g.chapter?clock(g.t):'∞'}</b> ${g.phantom?'幻影覺醒':g.phase||'冥界訓練場'}`);
+    `<b>${g.mode==='exam'||g.mode==='lab'?clock(remaining):g.chapter?clock(g.t):'∞'}</b> ${g.phantom?'幻影覺醒':g.phase||'冥界訓練場'}`
+    );
   arena.classList.toggle('phantom', g.phantom);
   const load = board?.resource_load;
-  $('#led').className = load?.state || 'idle';
+  $('#led').className = (load?.state || 'idle') + (g.chapter === 8 ? ' lit' : '');
   $('#load').textContent = load ? `${lights[load.state]} · ${board.patients.length} 人` : '訓練模式';
   const q = board?.queue || [];
   const p = board?.patients.find(p => p.code === selected);
   const row = q.find(r => r.patient_id === p?.id) || q[0];
+  const nextTask = board?.tasks.find(t => t.preempted_task && t.nurse && t.status !== 'done');
+  const interrupted = board?.tasks.find(t => t.id === nextTask?.preempted_task);
+  html('#assignment', interrupted && nextTask ?
+    `<small>安全搶占 · ${nextTask.nurse}</small><p>#${interrupted.id} ${interrupted.kind} → #${nextTask.id} ${nextTask.kind} · ${nextTask.location}</p>` :
+    '');
   html('#details', (p ?
       `<p>${p.code} · ${patientStatus[p.status]} · 原 L${p.initial_level||0}${g.targets[p.id]?' · HP '+(b.hp-(g.damage[p.id]||0))+'<br>'+(g.active[p.id]?'SOS '+Math.ceil(g.active[p.id][1]-g.t)+'s':g.shields[p.id]>g.t?'保護 '+Math.ceil(g.shields[p.id]-g.t)+'s':g.targets[p.id].protected):''}</p>` :
       '') +
@@ -568,7 +625,8 @@ function hud() {
   if (g.chapter) return;
   html('#energy',
     `<b>${Math.floor(g.ep)} / ${b.energy} EP</b><progress max="${b.energy}" value="${g.ep}"></progress>
-    <small>${Object.entries(g.buff).map(([k,v])=>(names[k]||{discount:'共鳴',speed:'加速'}[k])+' '+(v-g.t).toFixed(1)+'s').join(' · ')||'每秒 +'+b.regen+' EP'}</small>`);
+    <small>${Object.entries(g.buff).map(([k,v])=>(names[k]||{discount:'共鳴',speed:'加速'}[k])+' '+(v-g.t).toFixed(1)+'s').join(' · ')||'每秒 +'+b.regen+' EP'}</small>`
+    );
   for (const el of $('#abilities').children) {
     const a = el.dataset.do.slice(6),
       cd = Math.max(0, g.cd[a] - g.t),
@@ -577,11 +635,11 @@ function hud() {
     el.style.setProperty('--cd', Math.min(100, cd / b[a].cd * 100) + '%');
     el.classList.toggle('unavailable', g.ep < cost || count === 0);
     el.classList.toggle('active', !!g.buff[a] || (a === 'blink' && input.casting));
-    el.querySelector('small').textContent = a === 'attack' ? '長按連擊' : cost + ' EP' + (count === null ? '' : ' · ' +
-      count + '次');
-    el.querySelector('b').textContent = cd ? cd.toFixed(1) : '';
+    setText(el.querySelector('small'), a === 'attack' ? '長按連擊' : cost + ' EP' + (count === null ? '' : ' · ' +
+      count + '次'));
+    setText(el.querySelector('b'), cd ? cd.toFixed(1) : '');
   }
-  $('#controls').textContent = input.casting ? '閃現 · 左鍵確認 / 右鍵取消' : prefs.tips ? help() : '';
+  setText($('#controls'), input.casting ? '閃現 · 左鍵確認 / 右鍵取消' : prefs.tips ? help() : '');
 }
 
 function paint() {
@@ -612,7 +670,8 @@ function paint() {
   const body = $('.grim-reaper');
   const paused = g.paused || !!g.brief?.ready;
   const dummyKey = g.mode + '-' + g.tools.count;
-  if ((!board && floor.dataset.dummies !== dummyKey) || board !== prevBoard || (!body && !g.chapter) || (last && last[0] > lastFx) || (board && board.paused !== paused)) {
+  if ((!board && floor.dataset.dummies !== dummyKey) || board !== prevBoard || (!body && !g.chapter) || (last &&
+      last[0] > lastFx) || (board && board.paused !== paused)) {
     floor.dataset.dummies = dummyKey;
     prevBoard = board;
     if (board) {
@@ -642,22 +701,33 @@ function paint() {
     if (prevBoard) Object.assign(prevBoard.controller, controller);
     body.style.left = g.pos[0] + '%';
     body.style.top = g.pos[1] + '%';
-    body.dataset.direction = controller.direction;
+    if (body.dataset.direction !== controller.direction) body.dataset.direction = controller.direction;
   }
   if (selected && !renderer.casePosition(selected)) select('');
-  if (g.chapter && chapterPending!==g.brief.index+'/'+g.brief.ready) {
-    chapterPending = g.brief.index+'/'+g.brief.ready;
-    selected = highlight(g,board,floor,renderer,prefs.focus);
-    $('#unfollow').hidden=!selected;
+  if (!g.chapter && board && board.tasks) {
+    const current = board.tasks.find(t => t.preempted_task && t.nurse);
+    const name = current?.nurse || '';
+    if (floor.dataset.assignment !== name) {
+      floor.dataset.assignment = name;
+      floor.querySelectorAll('.reassigned').forEach(el => el.classList.remove('reassigned'));
+      if (name) floor.querySelector('[data-case-actor="' + name + '"]')?.classList.add('reassigned');
+    }
+  }
+  if (g.chapter && chapterPending !== g.brief.index + '/' + g.brief.ready) {
+    chapterPending = g.brief.index + '/' + g.brief.ready;
+    selected = highlight(g, board, floor, renderer, prefs.focus);
+    $('#unfollow').hidden = !selected;
     $('#unfollow').textContent = '追蹤 ' + selected + '　× 全景';
   }
-  for (const [seq, , kind, text] of [...g.logs, ...g.effects]) {
+  let shaken = false;
+  if (lastFx >= (g.logs[0]?.[0] || 0) && lastFx >= (g.effects.at(-1)?.[0] || 0)) return;
+  for (const [seq, , kind, text] of [...g.effects, ...g.logs].sort((a,b)=>a[0]-b[0])) {
     if (seq <= lastFx) continue;
     audio(kind);
     if (['king', 'awaken', 'ambulance', 'bell', 'crisis'].includes(kind)) hint(text);
     if (kind === 'king' || kind === 'awaken') {
 
-      $('#line').innerHTML = quote(text,kind==='awaken'?'smug':'laughing');
+      $('#line').innerHTML = quote(text, kind === 'awaken' ? 'smug' : 'laughing');
       narratorUI.speak(text);
     }
     if (kind === 'awaken' && prefs.effects) arena.animate([{
@@ -665,13 +735,16 @@ function paint() {
     }, {
       filter: 'none'
     }], 1200);
-    if (kind === 'hit' && prefs.shake) $('#viewport').animate([{
-      translate: '-2px'
-    }, {
-      translate: '2px'
-    }, {
-      translate: '0'
-    }], 130);
+    if (kind === 'hit' && prefs.shake && !shaken) {
+      shaken = true;
+      $('#viewport').animate([{
+        translate: '-2px'
+      }, {
+        translate: '2px'
+      }, {
+        translate: '0'
+      }], 130);
+    }
   }
   lastFx = Math.max(lastFx, ...g.logs.map(e => e[0]), ...g.effects.map(e => e[0]));
 }
@@ -681,7 +754,8 @@ function receive(data) {
     ({
       balance: b,
       story,
-      scenarios, dialogue
+      scenarios,
+      dialogue
     } = data);
     connected = true;
     $('#connection').hidden = true;
@@ -690,7 +764,7 @@ function receive(data) {
   if (data.mode === 'menu') {
     if (g || pending) {
       narratorUI.stop();
-  panel.close();
+      panel.close();
       input.clear();
       g = null;
       pending = false;
@@ -702,7 +776,10 @@ function receive(data) {
       arena.hidden = true;
     }
     if (data.error && !panel.open) open('無法繼續', data.error + button('home', '返回主選單'));
-    if (showExam) {showExam=false;exam();}
+    if (showExam) {
+      showExam = false;
+      exam();
+    }
     $('#best').textContent = '個人最佳　' + best().toString().padStart(4, '0');
     return;
   }
@@ -730,7 +807,8 @@ function receive(data) {
   if (data.board || !board) {
     board = data.board;
     const occupied = new Set(board?.patients.map(p => p.location));
-    for (const el of floor.querySelectorAll('[data-slot]')) el.classList.toggle('occupied', occupied.has(el.dataset.slot));
+    for (const el of floor.querySelectorAll('[data-slot]')) el.classList.toggle('occupied', occupied.has(el.dataset
+      .slot));
   }
   const resumed = !g || g.id !== data.id;
   data.logs ??= g?.logs || [];
@@ -740,18 +818,19 @@ function receive(data) {
   if (g.mode === 'exam') power = g.power;
   if (resumed && g.paused && !panel.open && !pending) menu();
   if (g.ended) {
-    if (!['summary','ending'].includes(page) && !pending) finish();
+    if (!['summary', 'ending'].includes(page) && !pending) finish();
     return;
   }
   const now = performance.now();
   const changed = !context || context.split('-')[1] !== String(g.step);
   sidebar();
-  if (changed || data.board || now - lastHud > 110 || lastLog !== g.logs[0]?.[0]) {
+  if (changed || data.board || (!g.paused && !g.chapter && now - lastHud > 110) || lastLog !== g.logs[0]?.[0]) {
     hud();
     lastHud = now;
   }
   paint();
-  if (g.chapter && auto && !g.paused && !panel.open && !pending && g.brief.ready && autoAt && performance.now()>=autoAt) handlers.next();
+  if (g.chapter && auto && !g.paused && !panel.open && !pending && g.brief.ready && autoAt && performance.now() >=
+    autoAt) handlers.next();
 }
 
 function connect() {
@@ -771,7 +850,7 @@ let lastDraw = 0,
   since = performance.now();
 
 function frame(now) {
-  if (g && !g.ended && !g.paused && now - lastDraw > (prefs.smooth?30:65)) {
+  if (g && !g.ended && !g.paused && now - lastDraw > (prefs.smooth ? 30 : 65)) {
     draw(g, b, prefs, input, hover, board);
     lastDraw = now;
   }

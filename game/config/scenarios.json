@@ -5,5 +5,5 @@
   "ambulances":[60,90,120,150], "bells":[3,5], "ward":[1,2], "king":[2,3],
   "bellWindow":[21,163], "wardWindow":[65,167], "kingWindow":[15,146],
   "retry":3, "supply":35, "discount":0.5, "speed":1.35, "buffSeconds":9,
-  "storySpeed":2, "chapterSeconds":27, "retryWindow":22
+  "storySpeed":2, "retryWindow":22
 }

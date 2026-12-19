@@ -1,6 +1,6 @@
-# ER Command: Reaper's Challenge
+# ER Command: Reaper's Challenge v0.2
 
-在自主運作的急診室裡接受三分鐘的單人考核。玩家操作初級死神，靠走位、印記與技能組合取得分數。遊戲重用 EOS 的 C 排程器、醫院地圖和人物動畫。印記與挑戰都是虛構的遊戲機制。
+在自主運作的急診室裡接受三分鐘的單人考核。玩家操作小死神實習生，靠走位、瞄準與技能組合取得分數。遊戲重用 EOS 的 C 排程器、醫院地圖和人物動畫。HP、危機與靈魂收割都是虛構的遊戲機制。
 
 ## 安裝與啟動
 
@@ -34,11 +34,11 @@ game/.runtime/venv/bin/python -m game.app
 | 滑鼠右鍵 | 依醫院走道移動 |
 | 游標 | 決定揮刀方向及閃現目標 |
 | Space | 普攻，長按依伺服器冷卻時間連擊 |
-| Q | 幽冥斬，周圍附加印記 |
+| Q | 幽冥斬，360° 範圍傷害 |
 | W | 冥界祝福，強化下一次命中 |
-| E | 幽冥閃現，瞬移並短暫加速 |
+| E | 幽冥閃現，可穿牆瞬移到合法落點並短暫加速 |
 | R | 死亡領域，八秒內強化普攻 |
-| Esc | 選單。訓練與簡報暫停，正式考核繼續倒數 |
+| Esc | 暫停或繼續，正式考核也會同步停止醫院時鐘 |
 
 在「遊戲設定」的操作區點選按鍵，再按英文字母、主鍵盤數字或 Space。使用實體位置 `KeyboardEvent.code`，不支援組合鍵、重複綁定或改綁 Esc 與滑鼠。可單獨恢復按鍵，也可重設全部設定。切換視窗、開啟設定或切換模式時會停止連擊。
 
@@ -46,11 +46,19 @@ game/.runtime/venv/bin/python -m game.app
 
 ## 遊戲模式
 
-- **開始考核**可直接開始、填寫固定 Seed 或先看教學。右鍵前往上方的候診區，游標對準人群，搭配 W 與普攻累積印記。達標後留意倒數與護理師的反應。
-- **冥界訓練場**有十步引導與無限時自由訓練。可跳過教學，練習假人、調整資源及切換覺醒。訓練不計分。
-- **死神大王的簡報**重播八個 EOS 情境，可選章、重播、切換 1×、2×、4× 或自動播放。原始九場展示仍由 EOS Dashboard 提供。
-- **歷史成績**可回看最近 100 局結算、原始分級、技能與事件數。設定與成績只存在目前瀏覽器的 localStorage。不同主機名稱、連接埠、瀏覽器設定檔各自獨立。
-- **遊戲設定**提供音量、特效、HUD、改鍵、施法與提示選項。**關於專題**說明系統分工。
+- **開始考核**先選一種自動發動的權能。開局暖機完成才開始倒數。瞄準合法目標，長按普攻可逐刀重新瞄準。HP 歸零即請求緊急評估，15 秒內未完成可獲得收割獎勵。最後 30 秒解除移動牆壁限制。結束動畫約五秒，結算畫面可切換死神表現與醫院表現。
+- **冥界訓練場**提供十步引導與不限時假人練習。可跳過教學、調整假人分級、EP、技能 CD、領域次數與覺醒。權能實測另外啟動獨立醫院，三分鐘後回到假人練習，可提前返回。訓練不保存成績。
+- **死神大王的簡報**有八章，預設由玩家逐步前進。每步觀察實際醫院狀態，到達指定條件後停住。可選章、重播、跳過、切換 1×、2×、4× 或自動播放。上一步及重播會從原情境重新模擬。原始九場展示仍可由 EOS Dashboard 進入。
+- **歷史成績**保存最近 100 局及個人最佳。**遊戲設定**提供改鍵、語音、音效、施法、HUD 和特效選項。成績及設定存在瀏覽器 localStorage，不同瀏覽器、主機名稱或連接埠各自獨立。
+- **關於專題**介紹原始 EOS Scheduler 與遊戲層的分工。
+
+### 被動權能
+
+| 權能 | 作用 |
+| --- | --- |
+| 冥界騷動 | 每 40 秒請求最多三次合法 SOS，目標不足時只建立可用的任務 |
+| 命運召喚 | 每 15 秒額外召喚一輛救護車，全局最多增加 11 輛 |
+| 冥界詛咒 | 尚未開放。原始 Core 沒有只調整一般看診速率的執行期介面 |
 
 完整規則與設定檔請見 [GAME_DESIGN.md](GAME_DESIGN.md)。
 
@@ -64,6 +72,9 @@ python -m unittest discover -s game/tests -v
 python -m pip install playwright
 python -m playwright install chromium --only-shell
 python -m unittest game.tests.browser -v
+python -m game.tests.profile_round disturb 9
+python -m game.tests.profile_round summon 9
+python -m game.tests.profile_round --render summon
 ```
 
 瀏覽器測試會啟動獨立服務，包含一次真實 180 秒考核。Linux 缺少瀏覽器系統函式庫時可使用 Playwright 的 `install-deps chromium`。遊戲本身不需要 Playwright。
@@ -73,12 +84,15 @@ python -m unittest game.tests.browser -v
 ```bash
 make -C rpi
 python -m unittest discover -s tests -v
-python tests/run_browser.py browser_presentation.py browser_controller.py browser_views.py
+python tests/run_browser.py browser_presentation.py browser_controller.py browser_players.py browser_views.py
 ```
 
 ## 已知限制
 
 - 以桌面鍵鼠、單一遊戲分頁設計，建議至少 1280×720。原生 Windows 缺 POSIX 執行環境，請用 WSL2。未在實體 Windows 或 Raspberry Pi 上驗收。
-- 網路中斷時瀏覽器自動重連。正式時間持續流逝，若遊戲服務或 Core 故障則需重新開局。沒有整局存檔。
+- 網路中斷時瀏覽器自動重連。未暫停的考核時間持續流逝，若遊戲服務或 Core 故障則需重新開局。沒有整局存檔。
 - NPC 路徑採原始 250 ms 步進與畫面插值。人群重疊、轉送或換路瞬間可能有視覺差異。遊戲判定以伺服器為準。
 - 有效按鈴、留觀與搶占次數受當局負載、角色資格與玩家行動影響。固定 Seed 可重播事件安排，無法固定玩家介入後的結果。
+- 死神大王語音使用瀏覽器 Web Speech API。沒有可用的中文語音時保留字幕。音色由系統提供，語音不推進簡報。
+- 原始 Core 上限為九名護理師。開局和命運召喚情境可能長時間亮紅燈。效能測試指令會各自啟動單一 Core，建議依序執行。
+- 正式考核每次隨機開局。開發用的固定 Seed 只在測試與簡報中指定。以高負載環境遊玩時若連擊停止，請重新按下普攻鍵。伺服器收不到持續按住的訊號時會主動停止連擊。

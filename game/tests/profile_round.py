@@ -1,13 +1,20 @@
 """One real Core at a time. Measure a fixed, unplayed round at 250 ms intervals."""
+
 import json
 import resource
+import socket
 import statistics
 import sys
 import time
+from threading import Thread
 
 from game.adapter.hospital import Hospital, board
 from game.core.engine import Engine
 from game.core.scenario import S
+
+
+def size(data):
+    return len(json.dumps(data, ensure_ascii=False, separators=(",", ":")).encode())
 
 
 def profile(power=None, nurses=None):
@@ -37,24 +44,109 @@ def profile(power=None, nurses=None):
                 patients = max(patients, len(data["patients"]))
                 queue = max(queue, len(data["queue"]))
                 packet = game.snapshot()
-                size = lambda x: len(json.dumps(x, ensure_ascii=False, separators=(",", ":")).encode())
                 traffic += size(data) + size(packet)
                 if "logs" in packet and hasattr(game, "wire"):
                     packet = game.wire(False, False)
                 traffic += size(packet) * (25 / 4 - 1)
-            print(limit, "patients", patients, "queue", queue, "calls", len(latency),
-                  "p50/p95 ms", round(statistics.median(latency), 2),
-                  round(statistics.quantiles(latency, n=20)[18], 2),
-                  "estimated KiB/s", round(traffic / (limit - previous) / 1024),
-                  "python CPU s", round(time.process_time() - start, 2), flush=True)
-        print(game.director.stats)
+            print(
+                limit,
+                "patients",
+                patients,
+                "queue",
+                queue,
+                "calls",
+                len(latency),
+                "p50/p95 ms",
+                round(statistics.median(latency), 2),
+                round(statistics.quantiles(latency, n=20)[18], 2),
+                "estimated KiB/s",
+                round(traffic / (limit - previous) / 1024),
+                "python CPU s",
+                round(time.process_time() - start, 2),
+                flush=True,
+            )
+        print({k: v for k, v in game.director.stats.items() if k not in ("timeline", "summoned")})
     finally:
         h.close()
     for who in (resource.RUSAGE_SELF, resource.RUSAGE_CHILDREN):
         r = resource.getrusage(who)
-        print("self" if who == resource.RUSAGE_SELF else "children",
-              "CPU s", round(r.ru_utime + r.ru_stime, 2), "peak KiB", r.ru_maxrss)
+        print(
+            "self" if who == resource.RUSAGE_SELF else "children",
+            "CPU s",
+            round(r.ru_utime + r.ru_stime, 2),
+            "peak KiB",
+            r.ru_maxrss,
+        )
+
+
+def render(power=None):
+    """Sample actual WebSocket text and frame intervals without modifying the launcher."""
+    import uvicorn
+    from playwright.sync_api import sync_playwright
+
+    from game.app import app, session
+
+    with socket.socket() as sock, sync_playwright() as pw:
+        sock.bind(("127.0.0.1", 0))
+        sock.listen()
+        client = pw.chromium.launch()
+        try:
+            # Start before the thread. The clock is real throughout the measurement.
+            session.start("exam", seed=43, **({"power": power} if power else {}))
+            session.game.advance(90)
+            session.last = time.monotonic()
+            server = uvicorn.Server(uvicorn.Config(app, log_level="warning"))
+            thread = Thread(target=server.run, kwargs={"sockets": [sock]})
+            thread.start()
+            page = client.new_page(viewport={"width": 1366, "height": 768})
+            errors = []
+            page.on("pageerror", lambda exc: errors.append(str(exc)))
+            page.add_init_script("""window.framesSeen = [];
+            class Observed extends WebSocket {
+              constructor(...args) {
+                super(...args);
+                this.addEventListener('message',e=>{
+                  window.framesSeen.push([performance.now(),new TextEncoder().encode(e.data).length]);
+                });
+              }
+            }
+            window.WebSocket=Observed;""")
+            page.goto(f"http://127.0.0.1:{sock.getsockname()[1]}")
+            page.locator("#floor .grim-reaper").first.wait_for(state="visible")
+            page.wait_for_timeout(1000)
+            result = page.evaluate("""()=>new Promise(resolve=>{
+              let last=performance.now(),start=last,count=0;
+              const deltas=[];
+              function sample(t) {
+                if(t>last) deltas.push(t-last);
+                last=t;
+                if(t-start<6000) return requestAnimationFrame(sample);
+                const packets=framesSeen.filter(r=>r[0]>=start && r[0]<=t);
+                const secs=(t-start)/1000;
+                deltas.sort((a,b)=>a-b);
+                resolve({fps:deltas.length/secs,p95:deltas[Math.floor(.95*deltas.length)],
+                  KiB:packets.reduce((sum,r)=>sum+r[1],0)/secs/1024,packets:packets.length/secs});
+              }
+              requestAnimationFrame(sample);
+            })""")
+            print(
+                "Chromium 1366x768",
+                {k: round(v, 1) for k, v in result.items()},
+                errors[:2],
+            )
+            if errors:
+                raise RuntimeError(errors[0])
+        finally:
+            client.close()
+            if "thread" in locals():
+                server.should_exit = True
+                thread.join(10)
+            else:
+                session.close()
 
 
 if __name__ == "__main__":
-    profile(*sys.argv[1:2], nurses=int(sys.argv[2]) if len(sys.argv) > 2 else None)
+    if sys.argv[1:2] == ["--render"]:
+        render(*sys.argv[2:3])
+    else:
+        profile(*sys.argv[1:2], nurses=int(sys.argv[2]) if len(sys.argv) > 2 else None)

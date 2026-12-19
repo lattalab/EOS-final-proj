@@ -14,9 +14,11 @@ const regions = {
 };
 
 // Use the existing EOS floor sprite until a separate intern sprite is supplied.
-export const replacements = {intern: null};
+export const replacements = {
+  intern: null
+};
 export function art(name, label = '') {
-  const [x,y,w,h] = regions[name];
+  const [x, y, w, h] = regions[name];
   const url = replacements[name];
   const style = url ? `background:url(${url}) center/contain no-repeat` :
     `background-image:url(${poster});background-size:${167200/w}% ${94100/h}%;background-position:${100*x/(1672-w)}% ${100*y/(941-h)}%`;
@@ -26,9 +28,13 @@ export function art(name, label = '') {
 export function narrator(settings) {
   let line = '';
   const synth = window.speechSynthesis;
+
   function stop() {
-    try { synth?.cancel(); } catch {}
+    try {
+      synth?.cancel();
+    } catch {}
   }
+
   function speak(text = line) {
     line = text;
     stop();
@@ -42,7 +48,11 @@ export function narrator(settings) {
       speech.lang = speech.voice.lang;
       speech.volume = p.voice * p.master / 10000;
       synth.speak(speech);
-    } catch { /* The subtitle remains available when speech is unavailable. */ }
+    } catch {
+      /* The subtitle remains available when speech is unavailable. */ }
   }
-  return {speak, stop};
+  return {
+    speak,
+    stop
+  };
 }

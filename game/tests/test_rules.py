@@ -37,13 +37,13 @@ class Rules(unittest.TestCase):
         self.assertFalse(g.input("attack", [12, 49]))
         g.input("move", [35, 49])
         g.advance(0.29)
-        g.input('hold', [40,49])
-        self.assertEqual(g.snapshot()['locked'][1], (12,49))
+        g.input("hold", [40, 49])
+        self.assertEqual(g.snapshot()["locked"][1], (12, 49))
         self.assertEqual(g.damage, {})
         self.assertEqual(g.pos, (18, 49))
         g.advance(0.31)
         self.assertEqual(g.damage, {1: 35, 3: 35})  # both left targets, not the one behind
-        g.advance(.7)
+        g.advance(0.7)
         g.path.clear()
         self.assertEqual(g.pos, (18, 49))
         for t in [2, 2.5, 2.9, 3.1]:
@@ -110,34 +110,34 @@ class Rules(unittest.TestCase):
 
     def test_blink_and_miss(self):
         g = self.g
-        g.input("move", [12,49])
-        self.assertTrue(g.input("blink", [18,29]))
-        self.assertEqual(g.pos,(18,29))
+        g.input("move", [12, 49])
+        self.assertTrue(g.input("blink", [18, 29]))
+        self.assertEqual(g.pos, (18, 29))
         self.assertFalse(g.path)
-        g.input("move",[18,30])
-        g.advance(.05)
-        self.assertGreater(g.pos[1],29)
-        self.assertTrue(g.input("attack", [18,49]))
+        g.input("move", [18, 30])
+        g.advance(0.05)
+        self.assertGreater(g.pos[1], 29)
+        self.assertTrue(g.input("attack", [18, 49]))
         g.input("release")
         for p in g.targets.values():
-            p["pos"]=(95,80)
-        g.advance(.36)
+            p["pos"] = (95, 80)
+        g.advance(0.36)
         self.assertFalse(g.damage)
-        self.assertEqual(g.cd["attack"],.8)
-        self.assertTrue(any(e[2]=="miss" for e in g.effects))
+        self.assertEqual(g.cd["attack"], 0.8)
+        self.assertTrue(any(e[2] == "miss" for e in g.effects))
 
     def test_each_swing_samples_once(self):
         g = self.g
-        g.input("attack",[12,49])
-        for tick in range(1,19):
-            g.advance(tick/10)
-            g.input("hold",[26,49])
-        self.assertEqual(g.damage,{1:35, 2:35, 3:35})
-        self.assertEqual(g.hits,2)
+        g.input("attack", [12, 49])
+        for tick in range(1, 19):
+            g.advance(tick / 10)
+            g.input("hold", [26, 49])
+        self.assertEqual(g.damage, {1: 35, 2: 35, 3: 35})
+        self.assertEqual(g.hits, 2)
         g.advance(4)
-        g.input("attack",[26,49])
+        g.input("attack", [26, 49])
         g.advance(4.4)
-        self.assertEqual(g.damage[2],70)
+        self.assertEqual(g.damage[2], 70)
 
     def test_triage_damage_aging_and_scoring_once(self):
         for level, (base, bonus) in enumerate(B["levels"]):
@@ -159,18 +159,18 @@ class Rules(unittest.TestCase):
             }
             state = {"tasks": [], "patients": [p]}
             g.sync(state)
-            self.assertTrue(g.hit(1,25))
-            self.assertTrue(g.hit(1,25))
+            self.assertTrue(g.hit(1, 25))
+            self.assertTrue(g.hit(1, 25))
             self.assertEqual(g.damage[1], 50)
             self.assertFalse(g.score)
             p.update(initial_level=level, status="waiting", aging_count=2)
             g.sync(state)
             g.sync(state)
-            self.assertEqual(g.damage[1],50)
-            g.hit(1,25)
-            self.assertEqual(g.damage[1],min(100,50+[25,90,50,35,25,20][level]))
+            self.assertEqual(g.damage[1], 50)
+            g.hit(1, 25)
+            self.assertEqual(g.damage[1], min(100, 50 + [25, 90, 50, 35, 25, 20][level]))
             if not g.active:
-                g.hit(1,100)
+                g.hit(1, 100)
             self.assertEqual(g.score, base)
             self.assertEqual(g.active[1], (123, 15))
             state["tasks"] = [{"id": 123, "status": "done", "handoff": False}]

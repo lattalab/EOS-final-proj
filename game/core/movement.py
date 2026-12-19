@@ -82,9 +82,19 @@ def blink(start, target, reach, phantom=False):
     candidates = []
     end = mix(start, target, min(1, reach / max(distance(start, target), 1e-9)))
     sx, sy = start
-    rects = [BOUNDS] if phantom else [HALL, *(r for r, _ in ROOMS),
-             (78.5, 78.5, 56, 89), (78.5, 79, 89, 89),
-             (13, 13, 73, 74), (30, 30, 82, 83), (46, 46, 83, 84)]
+    rects = (
+        [BOUNDS]
+        if phantom
+        else [
+            HALL,
+            *(r for r, _ in ROOMS),
+            (78.5, 78.5, 56, 89),
+            (78.5, 79, 89, 89),
+            (13, 13, 73, 74),
+            (30, 30, 82, 83),
+            (46, 46, 83, 84),
+        ]
+    )
     for rect in rects:
         a, b, c, d = rect
         candidates.extend([clamp(target, rect), clamp(end, rect)])
@@ -94,8 +104,11 @@ def blink(start, target, reach, phantom=False):
         for y in (c, d):
             dx = max(0, reach**2 - (y - sy) ** 2) ** 0.5 / 1.6
             candidates.extend(clamp((sx + sign * dx, y), rect) for sign in (-1, 1))
-    return min((p for p in candidates if distance(start, p) <= reach + 1e-8),
-               key=lambda p: distance(target, p), default=start)
+    return min(
+        (p for p in candidates if distance(start, p) <= reach + 1e-8),
+        key=lambda p: distance(target, p),
+        default=start,
+    )
 
 
 def advance(start, path, amount):

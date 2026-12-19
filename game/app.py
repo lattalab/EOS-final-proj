@@ -16,7 +16,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from game.adapter.hospital import ROOT, Hospital, Rejected, board, build
-from game.core.engine import B, DIALOGUE, Engine
+from game.core.engine import DIALOGUE, B, Engine
 from game.core.scenario import STORY, S
 
 WEB = ROOT.parent / "web"
@@ -102,7 +102,10 @@ class Session:
             g.held = 0
             g.path.clear()
         elif (
-            action == "speed" and g.chapter and type(m.get("value")) == int and m["value"] in (1, 2, 4)
+            action == "speed"
+            and g.chapter
+            and type(m.get("value")) == int
+            and m["value"] in (1, 2, 4)
         ):
             self.hospital.present("speed", m["value"])
             g.director.version += 1
@@ -157,8 +160,10 @@ def index():
 
 @app.get("/art/poster")
 def poster():
-    return FileResponse(ROOT / "assets/references/game_concept_art.png",
-                        headers={"Cache-Control":"public, max-age=3600"})
+    return FileResponse(
+        ROOT / "assets/references/game_concept_art.png",
+        headers={"Cache-Control": "public, max-age=3600"},
+    )
 
 
 @app.get("/eos/{file}")
@@ -176,7 +181,7 @@ async def socket_game(ws: WebSocket):
     # A reload may reach us before the old sender observes the disconnect.
     try:
         await asyncio.wait_for(player_slot.acquire(), timeout=1)
-    except asyncio.TimeoutError:
+    except asyncio.TimeoutError:  # noqa: UP041 - distinct exception on Python 3.10
         await ws.close(code=1008)
         return
     try:
@@ -188,7 +193,7 @@ async def socket_game(ws: WebSocket):
 async def play(ws: WebSocket):
     await ws.accept()
     session.client = ws
-    version = log_version = None
+    version = log_version = finished = None
 
     async def receive():
         while True:
@@ -203,6 +208,11 @@ async def play(ws: WebSocket):
             if not g:
                 packet = {"mode": "menu", "error": session.error}
             else:
+                if g.ended and finished == session.id:
+                    await asyncio.sleep(0.15)
+                    continue
+                if g.ended:
+                    finished = session.id
                 log_key = (session.id, g.mode, g.logs[0][0] if g.logs else 0)
                 changed = g.director and version != (session.id, g.director.version)
                 packet = g.wire(log_key != log_version, changed)
@@ -236,5 +246,10 @@ if __name__ == "__main__":
         except OSError:
             listener.bind(("127.0.0.1", 0))
         listener.listen()
-        print(f"ER Command · http://127.0.0.1:{listener.getsockname()[1]}   Ctrl+C 離開", flush=True)
-        uvicorn.Server(uvicorn.Config(app, ws_max_size=4096, access_log=False)).run(sockets=[listener])
+        print(
+            f"ER Command · http://127.0.0.1:{listener.getsockname()[1]}   Ctrl+C 離開",
+            flush=True,
+        )
+        uvicorn.Server(uvicorn.Config(app, ws_max_size=4096, access_log=False)).run(
+            sockets=[listener]
+        )

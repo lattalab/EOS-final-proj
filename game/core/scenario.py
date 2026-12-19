@@ -2,9 +2,8 @@
 
 import random
 
-from game.core.metrics import Metrics
-
 from game.adapter.hospital import Rejected, config, waiting
+from game.core.metrics import Metrics
 
 S = config("scenarios")
 STORY = config("story")
@@ -19,6 +18,7 @@ class Director:
         self.chapter = chapter
         self.version = self.cursor = self.tick = 0
         self.bells = set()
+        self.assignments = set()
         self.stats = {
             "ambulance": 0,
             "bell": 0,
@@ -42,14 +42,21 @@ class Director:
             self.phase = STORY[chapter - 1]["title"]
         else:
             hospital.call(
-                "RESOURCES", *(S[k] for k in ["nurses", "doctors", "er", "stations", "beds", "carts"])
+                "RESOURCES",
+                *(S[k] for k in ["nurses", "doctors", "er", "stations", "beds", "carts"]),
             )
             # The built-in initial batch makes every sixth arrival an ambulance.
             # Keep the fixed ambulance schedule separate from ordinary intake.
             hospital.call("SIM", "start", seed, 5, 8, 1)
             for _ in range(S["initial"] - 5):
-                hospital.refresh("EXPERIMENT", "arrival", r.choice(S["levels"]), 0,
-                                 int(r.random() < S["bedProbability"]), r.randint(0, S["arrivalDelayMs"]))
+                hospital.refresh(
+                    "EXPERIMENT",
+                    "arrival",
+                    r.choice(S["levels"]),
+                    0,
+                    int(r.random() < S["bedProbability"]),
+                    r.randint(0, S["arrivalDelayMs"]),
+                )
             for _ in range(S["warmup"]):
                 hospital.refresh("EXPERIMENT", "step", 4)
             self.metrics = Metrics(hospital.state)
@@ -84,7 +91,11 @@ class Director:
                 for i in range(n):
                     t = round(a + (i + r.uniform(0.15, 0.85)) * span)
                     self.plan.append(
-                        (t, kind, r.randrange(4) if kind == "king" else t + S["retryWindow"])
+                        (
+                            t,
+                            kind,
+                            r.randrange(4) if kind == "king" else t + S["retryWindow"],
+                        )
                     )
             self.plan.sort(key=lambda item: item[0])
         self.cursor = max((e["id"] for e in hospital.state["events"]), default=0)
@@ -146,7 +157,7 @@ class Director:
                     successful += 1
         elif game.power == "disturb":
             for i, target in game.targets.items():
-                if (target["protected"] or i in game.active or game.shields.get(i, 0) > game.t):
+                if target["protected"] or i in game.active or game.shields.get(i, 0) > game.t:
                     continue
                 task = h.challenge(i)
                 if task is not None and task not in self.metrics.sos:
@@ -173,7 +184,7 @@ class Director:
             _, kind, value = self.plan.pop(0)
             try:
                 ok = self.event(kind, value, game)
-                changed = ok and kind in ("ambulance", "ward", "bell") or changed
+                changed |= ok and kind in ("ambulance", "ward", "bell")
             except Rejected as exc:
                 ok = False
                 game.note("error", f"{kind} 未觸發 · {exc}")
@@ -193,15 +204,32 @@ class Director:
                 stats["aging"] += 1
             if kind in WATCH and not (kind == "ambulance" and "救護車抵達" in e["message"]):
                 game.note(kind, e["message"])
+        # Link each reassignment to the exact interrupted task, once per pair.
+        for task in s["tasks"]:
+            previous = task.get("preempted_task")
+            if not previous or (task["id"], previous) in self.assignments:
+                continue
+            self.assignments.add((task["id"], previous))
+            original = next((x for x in s["tasks"] if x["id"] == previous), None)
+            if original:
+                nurse = task["nurse"] or f"N{original['suspended_nurse']:02d}"
+                game.note(
+                    "preempt",
+                    f"{nurse} · #{previous} {original['kind']} → "
+                    f"#{task['id']} {task['kind']} · {task['location']}",
+                )
         load = s["resource_load"]
         if self.metrics:
             self.metrics.sample(s)
-            a,b,c = self.metrics.baseline
+            a, b, c = self.metrics.baseline
         else:
-            a=b=c=0
-        if getattr(self,"last_light",None) != load["state"]:
+            a = b = c = 0
+        if getattr(self, "last_light", None) != load["state"]:
             self.last_light = load["state"]
-            game.note("load", "醫院燈號 · " + {"RED":"紅","GREEN":"綠","YELLOW":"黃"}[self.last_light])
+            game.note(
+                "load",
+                "醫院燈號 · " + {"RED": "紅", "GREEN": "綠", "YELLOW": "黃"}[self.last_light],
+            )
         stats.update(
             peak=max(stats["peak"], load["score"]),
             light=max(stats["light"], load["state"], key=LEVELS.index),

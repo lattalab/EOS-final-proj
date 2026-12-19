@@ -732,7 +732,7 @@ button.prime:hover { background:#9044bc }
 button:disabled { opacity:.52; cursor:not-allowed }
 .art { display:inline-block; background-repeat:no-repeat; vertical-align:middle; flex:none; pointer-events:none }
 #portrait { width:52%; position:relative; text-align:center; isolation:isolate; filter:drop-shadow(0 0 30px #b937f322) }
-.king { width:100%; clip-path:polygon(0 19%,34% 19%,42% 12%,44% 6%,48% 0,86% 0,85% 30%,100% 40%,100% 100%,0 100%); mask-image:linear-gradient(0deg,transparent,#000 7% 95%,transparent),linear-gradient(90deg,transparent,#000 6% 94%,transparent); mask-composite:intersect }
+.art.king { width:100%; clip-path:polygon(0 19%,34% 19%,42% 12%,44% 6%,48% 0,86% 0,85% 30%,100% 40%,100% 100%,0 100%); mask-image:linear-gradient(0deg,transparent,#000 7% 95%,transparent),linear-gradient(90deg,transparent,#000 6% 94%,transparent); mask-composite:intersect }
 #portrait strong { display:block; position:relative; width:65%; margin:-3% auto 0; padding:.3em; color:#fff; background:#25152f; font:700 clamp(18px,2vw,36px) serif; letter-spacing:.12em; border:1px solid #d18cee; box-shadow:0 0 16px #ef92ff55; border-radius:22px 4px }
 #portrait small { display:block; margin:1em 0; letter-spacing:.24em }
 dialog,header,aside,#storybar,#tray { background:linear-gradient(120deg,#211731,#181328 65%,#271931); border-color:#714788 }
@@ -756,11 +756,14 @@ aside .quote .art { width:3em }
 .powers small { color:#fff }
 .powers .art { height:3.2em; mix-blend-mode:screen }
 .power .art { width:3.5em; mix-blend-mode:screen }
+#assignment small { color:#ffdc72 }
 .power.ready { box-shadow:inset 0 0 14px #d389ff88 }
 .skill i .art { width:2.2em; mix-blend-mode:screen; border-radius:8px }
 .skill kbd { border:1px solid #b488d9 }
 .skill.active { box-shadow:inset 0 0 22px #df79ff80 }
-.grim-reaper { background-image:var(--intern,none) }
+.intern-art .grim-reaper { background:var(--intern) center/contain no-repeat }
+.intern-art .grim-reaper svg { visibility:hidden }
+.intern-art .grim-reaper[data-direction="west"] { scale:-1 1 }
 #finale { position:fixed; inset:0; z-index:50; background:#150827eb; display:flex; align-items:center; justify-content:center; flex-direction:column; animation:reveal .9s ease-out }
 #finale[hidden] { display:none }
 #finale .art { width:min(200px,30vw) }
@@ -792,7 +795,7 @@ aside .quote .art { width:3em }
   .powers,.capacity { grid-template-columns:1fr }
   .counters { grid-template-columns:repeat(2,1fr) }
 }
-#floor .lit,#led.lit { outline:3px solid #ffdc72; box-shadow:0 0 15px #ffdb6299 }
+#floor .reassigned,#floor .lit,#led.lit { outline:3px solid #ffdc72; box-shadow:0 0 15px #ffdb6299 }
 #storybar { flex-wrap:wrap; gap:.65em }
 #storybar button { padding:.45em .75em }
 #context .quote { margin-top:.7em }

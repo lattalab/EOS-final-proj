@@ -1,9 +1,16 @@
-import {art} from './art.js';
-import {names, actions} from './input.js';
-import {patientStatus} from '/eos/shared.js';
+import {
+  art
+} from './art.js';
+import {
+  names,
+  actions
+} from './input.js';
+import {
+  patientStatus
+} from '/eos/shared.js';
 
 const number = (n, unit) => n == null ? '—' : n + unit;
-const counters = rows => '<div class="counters">' + rows.map(([k,v]) =>
+const counters = rows => '<div class="counters">' + rows.map(([k, v]) =>
   `<div><small>${k}</small><strong>${v}</strong></div>`).join('') + '</div>';
 
 export function performancePage(s, b, best, dialogue) {
@@ -29,7 +36,14 @@ export function performancePage(s, b, best, dialogue) {
 
 export function hospitalPage(s, lights) {
   const t = s.stats;
-  const table = {nurses:'護理師',rooms:'一般診間',er:'急救床',beds:'留觀床',trolleys:'推床',or:'手術室'};
+  const table = {
+    nurses: '護理師',
+    rooms: '一般診間',
+    er: '急救床',
+    beds: '留觀床',
+    trolleys: '推床',
+    or: '手術室'
+  };
   const outcomes = {};
   for (const state of t.summoned || []) {
     const key = patientStatus[state] || state;

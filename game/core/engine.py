@@ -4,8 +4,8 @@ import math
 
 from game.adapter.hospital import config
 from game.core import movement as geo
-from game.core.scenario import Director, S, STORY
 from game.core.briefing import Briefing
+from game.core.scenario import STORY, Director, S
 
 B = config("balance")
 B["sweep"]["range"] = B["attack"]["range"] * B["sweep"]["scale"]
@@ -42,8 +42,17 @@ def protection(p, handoffs):
         return "安全交接"
     if p["status"].startswith("moving_"):
         return "載人轉送"
-    if p["status"] not in ("triage", "triaging", "waiting", "called", "consulting",
-                            "wait_bed", "bed", "recovery", "wait_er"):
+    if p["status"] not in (
+        "triage",
+        "triaging",
+        "waiting",
+        "called",
+        "consulting",
+        "wait_bed",
+        "bed",
+        "recovery",
+        "wait_er",
+    ):
         return "預留、急救或手術"
     if p["emergency_state"]:
         return "評估中"
@@ -113,14 +122,18 @@ class Engine:
 
     def sync(self, s):
         tasks = {task["id"]: task for task in s["tasks"]}
-        handoffs = {t["patient_id"] for t in tasks.values() if t["handoff"] and t["status"] != "done"}
+        handoffs = {
+            t["patient_id"] for t in tasks.values() if t["handoff"] and t["status"] != "done"
+        }
         self.targets = {}
         for p in s["patients"]:
             i, level = p["id"], p["initial_level"]
             if p["status"] == "discharged" or not p["simulated"] or not p["auto_managed"]:
                 continue
             self.targets[i] = {
-                "pos": geo.patient_position(p, s), "level": level, "code": p["code"],
+                "pos": geo.patient_position(p, s),
+                "level": level,
+                "code": p["code"],
                 "protected": protection(p, handoffs),
             }
         for i, (task_id, deadline) in list(self.active.items()):
@@ -172,7 +185,11 @@ class Engine:
         target = self.targets[i]
         reason = target["protected"]
         if i in self.active or self.shields.get(i, 0) > self.t or reason:
-            self.fx("protected", target["pos"], reason or ("SOS" if i in self.active else "保護期"))
+            self.fx(
+                "protected",
+                target["pos"],
+                reason or ("SOS" if i in self.active else "保護期"),
+            )
             return False
         amount = round(base * B["multipliers"][target["level"]])
         self.damage[i] = min(B["hp"], self.damage.get(i, 0) + amount)
@@ -224,8 +241,20 @@ class Engine:
         self.cd["attack"] = self.t + stats["cd"]
         self.lock = self.t + stats["windup"] + stats["recovery"]
         self.miss_at = self.t + min(stats["cd"], normal["miss"])
-        self.locked = (self.pos, self.aim, reach, normal["arc"], self.t + stats["windup"])
-        self.swing = (self.locked[-1], self.pos, self.aim, reach, normal["damage"] * (1 + stats.get("bonus", 0)))
+        self.locked = (
+            self.pos,
+            self.aim,
+            reach,
+            normal["arc"],
+            self.t + stats["windup"],
+        )
+        self.swing = (
+            self.locked[-1],
+            self.pos,
+            self.aim,
+            reach,
+            normal["damage"] * (1 + stats.get("bonus", 0)),
+        )
         self.used["attack"] += 1
         self.fx("attack", self.pos, [self.aim, reach, stats["windup"], stats["recovery"]])
         return True
@@ -252,7 +281,10 @@ class Engine:
             self.lesson("hit")
         else:
             self.cd["attack"] = min(self.cd["attack"], self.miss_at)
-            self.fx("miss", geo.mix(origin, aim, min(1, reach / max(geo.distance(origin, aim), 1e-8))))
+            self.fx(
+                "miss",
+                geo.mix(origin, aim, min(1, reach / max(geo.distance(origin, aim), 1e-8))),
+            )
 
     def cast(self, skill, target):
         spec = B[skill]
@@ -490,8 +522,12 @@ class Engine:
             "logs": self.logs,
             "effects": self.effects,
             "targets": self.targets,
-            "damage": self.damage, "hits": self.hits, "power": self.power, "powerAt": self.power_at,
-            "triggers": self.triggers, "successes": self.successes,
+            "damage": self.damage,
+            "hits": self.hits,
+            "power": self.power,
+            "powerAt": self.power_at,
+            "triggers": self.triggers,
+            "successes": self.successes,
             "active": self.active,
             "shields": self.shields,
             "points": self.points if self.ended else {},
