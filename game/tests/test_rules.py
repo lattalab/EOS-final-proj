@@ -42,7 +42,7 @@ class Rules(unittest.TestCase):
         self.assertEqual(g.damage, {})
         self.assertEqual(g.pos, (18, 49))
         g.advance(0.31)
-        self.assertEqual(g.damage, {1: 35, 3: 35})  # both left targets, not the one behind
+        self.assertEqual(g.damage, {1: 35})
         g.advance(0.7)
         g.path.clear()
         self.assertEqual(g.pos, (18, 49))
@@ -58,6 +58,45 @@ class Rules(unittest.TestCase):
         g.input("release")
         g.advance(10)
         self.assertEqual(g.used["attack"], 4)
+
+    def test_preview_priority_and_moving_target(self):
+        g = self.g
+        self.assertTrue(g.input("aim", [12, 49]))
+        g.targets[2]["pos"] = (17, 50)
+        g.targets[3]["pos"] = (14, 49)
+        self.assertEqual(g.snapshot()["preview"], 3)
+        g.shields[3] = 1
+        self.assertEqual(g.snapshot()["preview"], 1)  # farther, but exactly on axis
+        g.targets[1]["protected"] = "bed"
+        self.assertEqual(g.snapshot()["preview"], 2)
+        g.input("attack", [12, 49])
+        g.input("aim", [36, 49])
+        self.assertEqual(g.snapshot()["preview"], 2)
+        g.targets[2]["pos"] = (20, 49)
+        self.assertIsNone(g.snapshot()["preview"])
+        g.advance(0.31)
+        self.assertEqual(g.damage, {})
+        self.assertEqual(g.snapshot()["preview"], 2)
+
+    def test_ranges_and_single_empowered_strike(self):
+        g = self.g
+        self.assertEqual(g.reach(), 8.5)
+        g.input("aim", [18, 70])
+        for i, d in enumerate((10.625, 12.75, 12.751), 1):
+            g.targets[i]["pos"] = (18, 49 + d)
+        g.input("empower")
+        self.assertIsNone(g.candidate())
+        g.input("sweep")
+        self.assertEqual(g.damage, {1: 42, 2: 42})
+        g.input("zone")
+        self.assertEqual(g.reach(), 10.625)
+        self.assertEqual(g.candidate(), 1)
+        g.targets[2]["pos"] = (19, 55)
+        g.input("attack", [18, 70])
+        g.advance(0.15)
+        self.assertEqual(g.damage.get(2), 42)
+        self.assertEqual(g.hits, 1)
+        self.assertNotIn("empower", g.buff)
 
     def test_buffs_cost_expiry_and_limit(self):
         g = self.g
@@ -104,19 +143,19 @@ class Rules(unittest.TestCase):
         g.input("blink", [94, 49])
         g.advance(0.6)
         self.assertEqual(g.damage[1], 35)
-        self.assertAlmostEqual(distance((18, 49), g.pos), 26)
+        self.assertAlmostEqual(distance((18, 49), g.pos), 18.2)
         g.advance(1.51)
         self.assertNotIn("blink", g.buff)
 
     def test_blink_and_miss(self):
         g = self.g
         g.input("move", [12, 49])
-        self.assertTrue(g.input("blink", [18, 29]))
-        self.assertEqual(g.pos, (18, 29))
+        self.assertTrue(g.input("blink", [18, 31]))
+        self.assertEqual(g.pos, (18, 31))
         self.assertFalse(g.path)
-        g.input("move", [18, 30])
+        g.input("move", [18, 37])
         g.advance(0.05)
-        self.assertGreater(g.pos[1], 29)
+        self.assertGreater(g.pos[1], 31)
         self.assertTrue(g.input("attack", [18, 49]))
         g.input("release")
         for p in g.targets.values():
@@ -132,7 +171,7 @@ class Rules(unittest.TestCase):
         for tick in range(1, 19):
             g.advance(tick / 10)
             g.input("hold", [26, 49])
-        self.assertEqual(g.damage, {1: 35, 2: 35, 3: 35})
+        self.assertEqual(g.damage, {1: 35, 2: 35})
         self.assertEqual(g.hits, 2)
         g.advance(4)
         g.input("attack", [26, 49])

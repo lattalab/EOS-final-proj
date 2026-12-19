@@ -21,7 +21,7 @@ export function performancePage(s, b, best, dialogue) {
   return `<div class="verdict">${art('king','死神大王')}<section>
     <div class="summary"><b>${s.rank.join(' · ')}</b><strong>${s.score} 分</strong></div>
     <p>個人最佳 ${best}　${s.record?'✦ 刷新紀錄':''}</p>
-    <p class="voice">${art(['D','C','SS'].includes(rank)?'smug':'laughing')}「${line}」 <button data-do="voice">再聽一次</button></p>
+    <p class="remark">${art(['D','C','SS'].includes(rank)?'smug':'laughing')}「${line}」</p>
     </section></div>
     ${counters([['普攻命中率',s.used.attack && s.hits!=null?Math.round(s.hits*100/s.used.attack)+'%':'—'],
       ['危機',s.outcomes.length],['靈魂收割',count('bonus')],['成功救援',count('assessed')]])}

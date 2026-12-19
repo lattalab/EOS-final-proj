@@ -108,7 +108,7 @@ export function overlay(floor) {
   return (g, b, settings, input, hover, board) => {
     // Paint stationary aim and HP once per Core update, independently of rAF.
     const animated = g.effects.length || g.path.length || g.phantom || g.buff.zone || g.buff.empower;
-    const key = animated ? '' : [g.id,g.mode,g.pos,input.aim,input.casting,hover,settings.range,
+    const key = animated ? '' : [g.id,g.mode,g.pos,g.aim,g.preview,input.aim,input.casting,hover,settings.range,
       g.brief?.index,g.brief?.ready,g.tools.count,g.tools.level,board ? '' : JSON.stringify(g.damage)].join('|');
     if (key && key === previous && board === lastBoard) return;
     previous = key;
@@ -144,10 +144,11 @@ export function overlay(floor) {
       ring(input.aim, 2, '#fff');
     } else if (settings.range && ['sweep', 'zone'].includes(hover)) {
       ring(g.pos, hover === 'sweep' ? b.sweep.range : b.attack.range * b.zone.attack.scale, '#eac3ff', true);
-    } else if (settings.range) sector(g.pos, input.aim, range, b.attack.arc, '#bdabef');
+    } else if (settings.range) sector(g.pos, g.aim, range, b.attack.arc, '#bdabef');
     for (const [i, target] of Object.entries(g.targets)) {
       const hp = Math.max(0, b.hp - (g.damage[i] || 0));
       const [x, y] = xy(target.pos);
+      if (+i === g.preview && !input.casting && !hover) ring(target.pos, 4, '#ffda83');
       c.fillStyle = '#211328ed';
       c.fillRect(x - 29, y - 54, 58, 10);
       c.fillStyle = g.active[i] ? '#ff4c65' : target.protected ? '#aba3bf' : '#70efc2';
@@ -173,7 +174,7 @@ export function overlay(floor) {
         const width = b.attack.arc * Math.PI / 180;
         const end = angle - width / 2 + width * Math.min(1, (a - val[2]) * 2 / val[3]);
         c.beginPath();
-        c.arc(...xy(pos), val[1] * 9, angle - width / 2, end);
+        c.arc(...xy(pos), val[1] * 10, angle - width / 2, end);
         c.lineWidth = 10;
         c.strokeStyle = '#ffe3ff';
         c.stroke();

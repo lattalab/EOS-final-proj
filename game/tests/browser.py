@@ -176,7 +176,7 @@ class Browser(unittest.TestCase):
         self.snap("menu")
         self.click("exam")
         self.click("power-disturb")
-        self.click("voice")
+        expect(p.locator(".quote p")).to_be_visible()
         self.snap("opening")
         self.click("back")
         self.click("about")
@@ -185,6 +185,9 @@ class Browser(unittest.TestCase):
         self.click("practice")
         self.wait("state.mode==='practice'")
         self.snap("practice")
+        box = p.locator("#floor").bounding_box()
+        p.mouse.move(box["x"] + box["width"] * 0.13, box["y"] + box["height"] * 0.49)
+        self.wait("state.preview===1")
         p.locator('[data-case-actor="T1"]').click()
         expect(p.locator("#unfollow")).to_be_visible()
         self.assertEqual(p.evaluate("state.used.attack"), 0)
@@ -272,7 +275,7 @@ class Browser(unittest.TestCase):
     def test_story(self):
         p = self.page
         p.set_viewport_size({"width": 1280, "height": 720})
-        p.evaluate("Object.defineProperty(window, 'speechSynthesis', {value:undefined})")
+        expect(p.locator("[data-do=voice], [data-pref=voice]")).to_have_count(0)
         self.click("brief")
         self.click("chapter-1")
         for i in range(1, 9):
@@ -280,7 +283,7 @@ class Browser(unittest.TestCase):
             self.assertEqual(p.evaluate("board.presentation.stage"), i)
             self.assertFalse(p.evaluate("!!state.brief.focus.code"))
             t = p.evaluate("board.simulation.clock_ms")
-            self.click("voice")
+            expect(p.locator(".quote p")).to_be_visible()
             p.wait_for_timeout(300)
             self.assertEqual(p.evaluate("board.simulation.clock_ms"), t)
             self.click("next")

@@ -53,14 +53,15 @@ export function inputSystem(floor, settings, enabled, send, select, menu, hint) 
     const b = floor.getBoundingClientRect();
     input.aim = [(e.clientX - b.left) * 100 / b.width, (e.clientY - b.top) * 100 / b.height];
   }
-  let sampled = 0;
+  let pendingAim = false;
   floor.addEventListener('pointermove', e => {
     aim(e);
-    if (input.held && enabled() && performance.now() - sampled >= 32) {
-      sampled = performance.now();
-      send('hold', input.aim);
-    }
+    pendingAim = true;
   });
+  setInterval(() => {
+    if (pendingAim && enabled()) send(input.held ? 'hold' : 'aim', input.aim);
+    pendingAim = false;
+  }, 40);
   floor.addEventListener('contextmenu', e => {
     e.preventDefault();
     if (!enabled()) return;

@@ -24,8 +24,7 @@ import {
 } from './briefing.js';
 import {
   art,
-  replacements,
-  narrator
+  replacements
 } from './art.js';
 import {
   performancePage,
@@ -56,8 +55,6 @@ function save(key, value) {
 }
 const initial = {
   master: 60,
-  voice: 70,
-  mute: false,
   smooth: true,
   music: 22,
   fx: 70,
@@ -76,10 +73,8 @@ const initial = {
   confirm: true,
   keys: defaults
 };
-let prefs = {
-  ...initial,
-  ...read('settings', {})
-};
+const saved = read('settings', {});
+let prefs = Object.fromEntries(Object.entries(initial).map(([k, v]) => [k, saved[k] ?? v]));
 if (validate(prefs.keys)) prefs.keys = defaults;
 let records = read('records', []);
 const best = () => Math.max(read('best', 0), ...records.map(r => r.score));
@@ -111,9 +106,8 @@ const lights = {
   YELLOW: '正常負載',
   RED: '高負載'
 };
-const narratorUI = narrator(() => prefs);
 let dialogue, power = 'disturb',
-  endTimer, narrationKey = '',
+  endTimer, stepKey = '',
   autoAt = 0;
 const symbols = {
   attack: '☾',
@@ -170,7 +164,6 @@ function open(title, html, type = 'other') {
   input.clear();
   page = type;
   panel.dataset.page = type;
-  narratorUI.stop();
   if (g && !g.ended) send('pause', null, true);
   panel.innerHTML = `<small>ER　COMMAND　 /　 冥界考核局</small><h2>${title}</h2>${html}`;
   if (!panel.open) panel.showModal();
@@ -179,7 +172,6 @@ function open(title, html, type = 'other') {
 function back() {
   if (g?.ended) return;
   input.clear();
-  narratorUI.stop();
   panel.close();
   page = '';
   if (g) send('pause', null, false);
@@ -188,7 +180,6 @@ function back() {
 function start(mode, chapter = 0, chosen = power) {
   if (!connected || pending) return;
   input.clear();
-  narratorUI.stop();
   panel.close();
   page = '';
   pending = true;
@@ -202,7 +193,6 @@ function start(mode, chapter = 0, chosen = power) {
 
 function leave() {
   input.clear();
-  narratorUI.stop();
   panel.close();
   auto = false;
   page = '';
@@ -235,8 +225,6 @@ function settings() {
     ['音效', [
       ['master', '主音量'],
       ['music', '背景音樂'],
-      ['voice', '大王語音'],
-      ['mute', '靜音語音'],
       ['fx', '攻擊與技能'],
       ['hospital', '醫院事件']
     ]],
@@ -303,7 +291,6 @@ function report(entry, hospital = false) {
   const content = hospital ? hospitalPage(entry, lights) : performancePage(entry, b, best(), dialogue);
   open(history ? '成績明細' : '考核結算', '<nav>' + nav + '</nav>' + content + '<nav>' + controls + '</nav>', history ?
     'record' : 'summary');
-  if (!hospital && !history) narratorUI.speak(dialogue.rank[entry.rank[0]]);
 }
 
 function finish() {
@@ -313,7 +300,6 @@ function finish() {
   const el = $('#finale');
   el.hidden = false;
   el.innerHTML = art('laughing') + '<h2>考核結束</h2><p>' + dialogue.finish + '</p>';
-  narratorUI.speak(dialogue.finish);
   endTimer = setTimeout(() => {
     el.hidden = true;
     if (g?.ended) summary();
@@ -372,8 +358,7 @@ function chapters() {
 }
 
 function quote(text, face = 'laughing') {
-  return '<div class="quote">' + art(face, '死神大王') + '<div><small>死神大王</small><p>' + text + '</p></div>' + button(
-    'voice', '重聽') + '</div>';
+  return '<div class="quote">' + art(face, '死神大王') + '<div><small>死神大王</small><p>' + text + '</p></div>' + '</div>';
 }
 
 function exam() {
@@ -387,7 +372,6 @@ function exam() {
     ${({disturb:'最多 3 次合法 SOS',summon:'額外召喚 1 輛救護車',curse:'診間進度減速'})[id]}</button>`).join('') +
     '</div><nav>' + button('begin', '開始 180 秒考核', 'prime') + button('tutorial', '先看教學') + button('back', '返回') +
     '</nav>', 'exam');
-  narratorUI.speak(dialogue.opening);
 }
 const handlers = {
   exam,
@@ -398,7 +382,6 @@ const handlers = {
   home: leave,
   overview: () => select(''),
   begin: () => start('exam'),
-  voice: () => narratorUI.speak(),
   performance: () => report(reportEntry),
   hospital: () => report(reportEntry, true),
   training: () => open('冥界訓練場', '<p>假人可以反覆練習，不計入正式成績。</p>' + button('tutorial', '引導式教學', 'prime') + button(
@@ -465,7 +448,6 @@ document.addEventListener('click', e => {
     for (const el of panel.querySelectorAll('.powers button')) el.setAttribute('aria-pressed', String(el ===
       target));
     panel.querySelector('.quote p').textContent = dialogue.powers[power];
-    narratorUI.speak(dialogue.powers[power]);
   } else if (op === 'lab') start('lab', 0, arg);
   else if (op === 'chapter') start('story', Number(arg));
   else if (op === 'skill') {
@@ -482,7 +464,6 @@ document.addEventListener('input', e => {
   const value = el.type === 'checkbox' ? el.checked : Number(el.value);
   if (k) {
     prefs[k] = value;
-    if (k === 'mute' || k === 'voice') narratorUI.stop();
     apply();
     if (el.type === 'range') el.nextElementSibling.textContent = value + '%';
   }
@@ -498,7 +479,7 @@ panel.addEventListener('cancel', e => {
 function lesson() {
   const prompts = [
     '在主走廊按右鍵，走向左邊的假人。',
-    `游標瞄準假人，按 ${key('attack')} 揮刀。出刀鎖定方向，長按逐刀重新瞄準。`,
+    `靠近並瞄準金框假人，按 ${key('attack')} 揮刀。每刀只命中一人，出刀鎖定方向，長按逐刀重新瞄準。`,
     `假人有 100 HP。再按 ${key('attack')} 命中同一 L2 假人，累積 100 傷害觸發危機。`,
     `按 ${key('sweep')}，360° 環斬，基礎傷害 30。`,
     `按 ${key('empower')}。下一次有效普攻傷害加倍，八秒內有效。`,
@@ -541,9 +522,8 @@ function sidebar() {
     $('#context').innerHTML = side;
     $('#storybar').innerHTML = controls;
     const id = g.id + '/' + g.brief.index;
-    if (g.brief.ready && g.brief.index >= g.brief.seek && narrationKey !== id) {
-      narratorUI.speak(line);
-      narrationKey = id;
+    if (g.brief.ready && g.brief.index >= g.brief.seek && stepKey !== id) {
+      stepKey = id;
       autoAt = performance.now() + 4200;
     }
   } else {
@@ -728,7 +708,6 @@ function paint() {
     if (kind === 'king' || kind === 'awaken') {
 
       $('#line').innerHTML = quote(text, kind === 'awaken' ? 'smug' : 'laughing');
-      narratorUI.speak(text);
     }
     if (kind === 'awaken' && prefs.effects) arena.animate([{
       filter: 'brightness(1.55)'
@@ -763,7 +742,6 @@ function receive(data) {
   }
   if (data.mode === 'menu') {
     if (g || pending) {
-      narratorUI.stop();
       panel.close();
       input.clear();
       g = null;

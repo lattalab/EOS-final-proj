@@ -24,35 +24,3 @@ export function art(name, label = '') {
     `background-image:url(${poster});background-size:${167200/w}% ${94100/h}%;background-position:${100*x/(1672-w)}% ${100*y/(941-h)}%`;
   return `<span class="art ${name}" role="img" aria-label="${label}" style="aspect-ratio:${w}/${h};${style}"></span>`;
 }
-
-export function narrator(settings) {
-  let line = '';
-  const synth = window.speechSynthesis;
-
-  function stop() {
-    try {
-      synth?.cancel();
-    } catch {}
-  }
-
-  function speak(text = line) {
-    line = text;
-    stop();
-    const p = settings();
-    if (!synth || !line || !p.voice || !p.master || p.mute) return;
-    try {
-      const voices = synth.getVoices().filter(v => /^(zh|cmn)/i.test(v.lang));
-      if (!voices.length) return;
-      const speech = new SpeechSynthesisUtterance(line);
-      speech.voice = voices.find(v => /TW|Hant/i.test(v.lang)) || voices[0];
-      speech.lang = speech.voice.lang;
-      speech.volume = p.voice * p.master / 10000;
-      synth.speak(speech);
-    } catch {
-      /* The subtitle remains available when speech is unavailable. */ }
-  }
-  return {
-    speak,
-    stop
-  };
-}

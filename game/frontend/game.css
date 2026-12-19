@@ -207,7 +207,7 @@ dialog h2 {
 }
 
 dialog p,
-.voice {
+.remark {
   line-height: 1.8;
   color: #cbc9e3;
   margin: 10px 0
@@ -462,7 +462,7 @@ aside select {
 
 #log .score,
 #log .king,
-.voice {
+.remark {
   color: #fcd488
 }
 
@@ -741,7 +741,7 @@ dialog,header,aside,#storybar,#tray { background:linear-gradient(120deg,#211731,
 .quote,.power { display:flex; align-items:center; gap:.8em; background:linear-gradient(105deg,#743d8a45,#512e6333); padding:.6em; border-radius:12px; margin-bottom:.55rem }
 .quote p { margin:.1em; line-height:1.6 }
 .quote button { margin-left:auto; font-size:.8em; padding:.4em; flex:none }
-.quote .art,.voice .art { width:4.5em }
+.quote .art,.remark .art { width:4.5em }
 .laughing { clip-path:polygon(22% 0,100% 0,100% 100%,0 100%,0 37%,19% 24%) }
 .smug { clip-path:polygon(0 30%,21% 13%,38% 0,77% 0,100% 29%,100% 100%,10% 100%,10% 69%) }
 aside .quote { display:grid; grid-template-columns:1fr auto }
@@ -770,7 +770,7 @@ aside .quote .art { width:3em }
 #finale h2 { font:700 3rem serif; margin:1rem; letter-spacing:.2em; text-shadow:0 0 24px #cd59ef }
 @keyframes reveal { from {opacity:0;transform:scale(1.1)} }
 .verdict { display:grid; grid-template-columns:31% 1fr; align-items:center; gap:1.2em }
-.verdict .voice { margin:0 }
+.verdict .remark { margin:0 }
 .counters,.capacity { display:grid; gap:.5em; margin:.7em 0 }
 .counters { grid-template-columns:repeat(4,1fr) }
 .counters div { background:#af65d316; border:1px solid #563971; border-radius:9px; text-align:center; padding:.5em }

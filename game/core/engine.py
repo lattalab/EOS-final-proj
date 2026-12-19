@@ -8,7 +8,6 @@ from game.core.briefing import Briefing
 from game.core.scenario import STORY, Director, S
 
 B = config("balance")
-B["sweep"]["range"] = B["attack"]["range"] * B["sweep"]["scale"]
 DIALOGUE = config("dialogue")
 SKILLS = ("sweep", "empower", "blink", "zone")
 TOOLS = {
@@ -181,14 +180,21 @@ class Engine:
         label = "危機" if kind == "base" else "靈魂收割"
         self.note("score", f"{target['code']} {label} +{value}")
 
+    def protection(self, i):
+        if reason := self.targets[i]["protected"]:
+            return reason
+        if i in self.active:
+            return "SOS"
+        if self.shields.get(i, 0) > self.t:
+            return "保護期"
+
     def hit(self, i, base):
         target = self.targets[i]
-        reason = target["protected"]
-        if i in self.active or self.shields.get(i, 0) > self.t or reason:
+        if reason := self.protection(i):
             self.fx(
                 "protected",
                 target["pos"],
-                reason or ("SOS" if i in self.active else "保護期"),
+                reason,
             )
             return False
         amount = round(base * B["multipliers"][target["level"]])
@@ -232,12 +238,16 @@ class Engine:
             DIALOGUE["gifts"][index],
         )
 
+    def reach(self):
+        scale = B["zone"]["attack"]["scale"] if "zone" in self.buff else 1
+        return B["attack"]["range"] * scale
+
     def attack(self):
         if self.cd["attack"] > self.t or self.lock > self.t:
             return False
         normal = B["attack"]
         stats = B["zone"]["attack"] if "zone" in self.buff else normal
-        reach = normal["range"] * stats.get("scale", 1)
+        reach = self.reach()
         self.cd["attack"] = self.t + stats["cd"]
         self.lock = self.t + stats["windup"] + stats["recovery"]
         self.miss_at = self.t + min(stats["cd"], normal["miss"])
@@ -259,23 +269,37 @@ class Engine:
         self.fx("attack", self.pos, [self.aim, reach, stats["windup"], stats["recovery"]])
         return True
 
-    def impact(self):
-        _, origin, aim, reach, amount = self.swing
-        self.swing = None
-        hit = False
-        empowered = "empower" in self.buff
-        angle = math.cos(math.radians(self.locked[3] / 2))
+    def candidate(self):
+        # Lock the sector, never an actor. Sample live positions again at impact.
+        if self.swing:
+            origin, aim, reach, arc = self.locked[:4]
+        else:
+            origin, aim = self.pos, self.aim
+            reach, arc = self.reach(), B["attack"]["arc"]
         dx, dy = (aim[0] - origin[0]) * 1.6, aim[1] - origin[1]
         if not dx and not dy:
             dx = 1
+        best = None
         for i, target in self.targets.items():
+            if self.protection(i):
+                continue
             x, y = target["pos"]
-            length = geo.distance(origin, (x, y))
-            dot = dx * (x - origin[0]) * 1.6 + dy * (y - origin[1])
-            if length <= reach and dot >= angle * math.hypot(dx, dy) * length:
-                bonus = B["attack"]["damage"] * B["empower"]["bonus"] if empowered else 0
-                hit |= self.hit(i, amount + bonus)
-        if hit:
+            x, y = (x - origin[0]) * 1.6, y - origin[1]
+            length = math.hypot(x, y)
+            if length > reach:
+                continue
+            angle = math.atan2(abs(dx * y - dy * x), dx * x + dy * y) if length else 0
+            key = (angle, length, i)
+            if angle <= math.radians(arc / 2) and (best is None or key < best):
+                best = key
+        return best[2] if best else None
+
+    def impact(self):
+        _, origin, aim, reach, amount = self.swing
+        target = self.candidate()
+        self.swing = None
+        bonus = B["attack"]["damage"] * B["empower"]["bonus"] if "empower" in self.buff else 0
+        if target is not None and self.hit(target, amount + bonus):
             self.buff.pop("empower", None)
             self.hits += 1
             self.lesson("hit")
@@ -369,10 +393,12 @@ class Engine:
         if action == "release":
             self.held = 0
             return True
-        if action in ("move", "attack", "hold"):
+        if action in ("move", "aim", "attack", "hold"):
             if not geo.valid(point):
                 return False
             self.aim = tuple(point)
+            if action == "aim":
+                return True
             if action == "move":
                 self.path = geo.route(self.pos, self.aim, self.phantom)
                 return True
@@ -509,6 +535,8 @@ class Engine:
             "phantom": self.phantom,
             "pos": self.pos,
             "path": self.path,
+            "aim": self.aim,
+            "preview": None if self.chapter or self.ended else self.candidate(),
             "locked": self.locked if self.swing else None,
             "ep": self.ep,
             "cd": self.cd,
