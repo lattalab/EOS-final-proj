@@ -176,7 +176,10 @@ class Browser(unittest.TestCase):
         self.snap("menu")
         self.click("exam")
         self.click("power-disturb")
-        expect(p.locator(".quote p")).to_be_visible()
+        expect(p.locator("#panel .quote p")).to_be_visible()
+        p.locator("#panel .quote").click()
+        expect(p.locator("#panel .quote p")).to_contain_text("每四十秒")
+        expect(p.locator("#panel [data-do=voice]")).to_have_count(0)
         self.snap("opening")
         self.click("back")
         self.click("about")
@@ -202,6 +205,7 @@ class Browser(unittest.TestCase):
         p.keyboard.press("Escape")
         self.click("settings")
         self.snap("settings")
+        expect(p.locator("#panel [data-pref=voice], #panel [data-pref=mute]")).to_have_count(0)
         self.click("bind-attack")
         p.keyboard.press("q")
         expect(p.locator("#warning")).to_contain_text("已被使用")
@@ -275,7 +279,6 @@ class Browser(unittest.TestCase):
     def test_story(self):
         p = self.page
         p.set_viewport_size({"width": 1280, "height": 720})
-        expect(p.locator("[data-do=voice], [data-pref=voice]")).to_have_count(0)
         self.click("brief")
         self.click("chapter-1")
         for i in range(1, 9):
@@ -283,7 +286,16 @@ class Browser(unittest.TestCase):
             self.assertEqual(p.evaluate("board.presentation.stage"), i)
             self.assertFalse(p.evaluate("!!state.brief.focus.code"))
             t = p.evaluate("board.simulation.clock_ms")
-            expect(p.locator(".quote p")).to_be_visible()
+            box = p.locator("#storybar .quote p")
+            expect(box).to_be_visible()
+            expect(p.locator("#storybar .art.king")).to_be_visible()
+            box.click()
+            expect(box.locator("span")).to_have_count(0)
+            self.assertTrue(p.evaluate("""() => {
+              const bar = document.querySelector('#storybar').getBoundingClientRect();
+              return bar.bottom <= innerHeight && bar.top >= document.querySelector('#viewport')
+                .getBoundingClientRect().bottom && document.body.scrollWidth <= innerWidth;
+            }"""))
             p.wait_for_timeout(300)
             self.assertEqual(p.evaluate("board.simulation.clock_ms"), t)
             self.click("next")
@@ -307,6 +319,10 @@ class Browser(unittest.TestCase):
                 self.assertTrue(
                     p.evaluate("board.queue.some(r=>r.level===5 && r.effective_priority===4)")
                 )
+                self.assertEqual(p.evaluate("state.brief.mode"), "time_skip")
+                self.assertGreater(p.evaluate("state.brief.seconds"), 0)
+                self.wait("!document.querySelector('#timeskip')")
+                self.assertEqual(p.evaluate("state.brief.index"), 2)
                 self.click("auto")
                 self.click("auto")
             if i == 8:

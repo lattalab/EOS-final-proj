@@ -1,4 +1,4 @@
-"""Stop a presentation only on an observed Core state, never on speech completion."""
+"""Stop a presentation only on an observed Core state."""
 
 from game.adapter.hospital import Rejected
 
@@ -13,6 +13,15 @@ class Briefing:
         self.error = ""
         self.elapsed = 0
         self.original = None
+        self.started = director.h.state["simulation"]["clock_ms"]
+
+    @property
+    def mode(self):
+        return self.steps[self.index]["mode"]
+
+    @property
+    def skipping(self):
+        return not self.ready and self.mode == "time_skip"
 
     def next(self):
         if not self.ready or self.index + 1 >= len(self.steps):
@@ -23,10 +32,11 @@ class Briefing:
         self.focus = {}
         self.error = ""
         h = self.director.h
-        _, _, *incident = self.steps[self.index]
+        self.started = h.state["simulation"]["clock_ms"]
+        incident = self.steps[self.index].get("incident")
         if incident:
             value = 0
-            if incident[0] == "review":
+            if incident == "review":
                 value = next(
                     (
                         p["id"]
@@ -36,7 +46,7 @@ class Briefing:
                     0,
                 )
             try:
-                h.present("incident", value, incident[0])
+                h.present("incident", value, incident)
                 self.director.version += 1
             except Rejected as error:
                 self.error = "事件未成立 · " + str(error)
@@ -47,7 +57,7 @@ class Briefing:
     def observe(self, s):
         if self.ready:
             return
-        kind, *args = self.steps[self.index][0].split(":")
+        kind, *args = self.steps[self.index]["condition"].split(":")
         people = s["patients"]
         queue = s["clinic_schedule"]["queues"]["general"]
         tasks = s["tasks"]
@@ -183,6 +193,8 @@ class Briefing:
     def snapshot(self):
         return {
             "index": self.index,
+            "mode": self.mode,
+            "seconds": (self.director.h.state["simulation"]["clock_ms"] - self.started) / 1000,
             "ready": self.ready,
             "focus": self.focus,
             "error": self.error,

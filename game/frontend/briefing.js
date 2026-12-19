@@ -12,15 +12,18 @@ export function lessonHTML(g, chapters, speed, button, quote, auto) {
     error,
     seek
   } = g.brief;
-  const line = error || (ready ? chapter.steps[index][1] : '正在等候醫院的實際進度…');
+  const step = chapter.steps[index];
+  const skip = step.mode === 'time_skip';
+  const line = error || (ready ? step.dialogue :
+    skip ? '這個凡人看來還得等上一陣子。咱們稍後再來看吧。' : '留意醫院裡的動靜，下一個事件就要來了。');
   const end = index === chapter.steps.length - 1;
   const detail = [focus.nurse, focus.code, focus.task ? '#' + focus.task : '',
     patientStatus[focus.stage] || taskStatus[focus.stage] || focus.stage,
     focus.remaining > 0 ? '剩餘 ' + (focus.remaining / 1000).toFixed(1) + ' 秒' : ''
   ].filter(Boolean).join(' · ');
   const side = `<small>CHAPTER 0${g.chapter}　/　${index+1} · ${chapter.steps.length}</small>
-    <h3>${chapter.title}</h3>${quote(line, index%2?'smug':'laughing')}
-    <small>${detail}</small><p>${seek>index?'正在還原前一步':ready?'已停在此步 · 按下一步繼續':'觀察中 · 可切換速度'}</p>`;
+    <h3>${chapter.title}</h3>
+    <small>${detail}</small><p>${seek>index?'正在還原前一步':ready?'已停在此步 · 點對話顯示全文':skip?'正在推進醫院模擬':step.mode==='fast_forward'?'加速觀察中':'觀察中 · 可切換速度'}</p>`;
   const next = ready ? button('next', end ? (g.chapter === 8 ? '前往考核' : '下一章') : '下一步', 'prime') :
     '<button disabled>觀察中</button>';
   const controls = button('prev', index ? '上一步' : '上一章') + button('replay', '重播本步') + next +
@@ -29,8 +32,7 @@ export function lessonHTML(g, chapters, speed, button, quote, auto) {
     button('home', '退出');
   return {
     side,
-    controls,
-    line
+    controls: quote(line, !index ? 'king' : error || skip ? 'smug' : 'laughing') + '<nav>' + controls + '</nav>'
   };
 }
 

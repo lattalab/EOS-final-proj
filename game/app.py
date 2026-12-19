@@ -67,6 +67,12 @@ class Session:
             return
         if g.ended:
             return
+        if g.brief and not g.brief.ready:
+            # Bound each batch. Engine.advance still observes every Core tick.
+            if g.brief.skipping:
+                dt = 2
+            elif g.brief.mode == "fast_forward":
+                dt = min(dt * 3, 1)
         g.advance(g.t + dt)
         if g.ended and self.hospital:
             self.hospital.close()
@@ -215,6 +221,8 @@ async def play(ws: WebSocket):
                     finished = session.id
                 log_key = (session.id, g.mode, g.logs[0][0] if g.logs else 0)
                 changed = g.director and version != (session.id, g.director.version)
+                if g.brief and g.brief.skipping and version and version[0] == session.id:
+                    changed = False
                 packet = g.wire(log_key != log_version, changed)
                 log_version = log_key
                 packet["id"] = session.id

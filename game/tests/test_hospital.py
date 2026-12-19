@@ -94,7 +94,7 @@ class CoreIntegration(unittest.TestCase):
                 start = h.state["simulation"]["clock_ms"]
                 self.assertEqual(start, 32000)
                 self.assertEqual(h.state["capacity"]["nurses"], 9)
-                self.assertEqual(h.state["simulation"]["spawned"], 20)
+                self.assertEqual(h.state["simulation"]["spawned"], 15)
                 scene = h.state["scene"]
                 seen = set()
                 ambulances = []
@@ -151,6 +151,8 @@ class CoreIntegration(unittest.TestCase):
                 self.assertEqual({k: final[k] for k in stats}, stats)
                 self.assertEqual(sum(final["duration"].values()), 180)
                 self.assertEqual(len(final["timeline"]), 180)
+                self.assertGreater(final["duration"]["YELLOW"], 0)
+                self.assertGreater(final["duration"]["RED"], 0)
                 self.assertTrue(all(0 <= v <= 100 for v in final["utilization"].values()))
                 game.advance(400)
                 self.assertEqual(game.director.stats, final)

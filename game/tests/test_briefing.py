@@ -16,9 +16,14 @@ class Lessons(unittest.TestCase):
                     for index, step in enumerate(content["steps"]):
                         if index:
                             lesson.next()
+                        self.assertIn(lesson.mode, {"dialogue", "observe", "fast_forward", "time_skip"})
+                        if lesson.mode == "dialogue":
+                            self.assertTrue(lesson.ready)
                         game.advance(game.t + 201)
+                        if lesson.mode == "time_skip":
+                            self.assertGreater(lesson.snapshot()["seconds"], 0)
                         self.assertTrue(lesson.ready)
-                        self.assertFalse(lesson.error, (chapter, index, step[0], game.t))
+                        self.assertFalse(lesson.error, (chapter, index, step["condition"], game.t))
                         self.assertEqual(lesson.index, index)
                         clock = hospital.state["clock_ms"]
                         game.advance(game.t + 30)

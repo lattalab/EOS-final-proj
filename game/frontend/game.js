@@ -167,6 +167,7 @@ function open(title, html, type = 'other') {
   if (g && !g.ended) send('pause', null, true);
   panel.innerHTML = `<small>ER　COMMAND　 /　 冥界考核局</small><h2>${title}</h2>${html}`;
   if (!panel.open) panel.showModal();
+  typeLine(panel);
 }
 
 function back() {
@@ -358,7 +359,58 @@ function chapters() {
 }
 
 function quote(text, face = 'laughing') {
-  return '<div class="quote">' + art(face, '死神大王') + '<div><small>死神大王</small><p>' + text + '</p></div>' + '</div>';
+  return '<div class="quote">' + art(face, '死神大王') +
+    '<div><small>✦　死神大王</small><p>' + text + '</p></div></div>';
+}
+
+function typeLine(container) {
+  const box = container.querySelector('.quote');
+  if (!box || !prefs.effects || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const p = box.querySelector('p');
+  const text = p.textContent;
+  const rest = document.createElement('span');
+  rest.style.visibility = 'hidden';
+  const visible = document.createTextNode('');
+  p.replaceChildren(visible, rest);
+  const start = performance.now();
+  function frame(now) {
+    if (!p.isConnected || rest.parentNode !== p) return;
+    const count = Math.max(1, Math.ceil((now - start) / 35));
+    visible.data = text.slice(0, count);
+    rest.textContent = text.slice(count);
+    if (count < text.length) requestAnimationFrame(frame);
+    else reveal();
+  }
+  function reveal() {
+    p.textContent = text;
+    box.onclick = null;
+  }
+  box.onclick = reveal;
+  frame(start);
+}
+
+let fadeTimer, lastRemark;
+function remark(text, face = 'laughing') {
+  const box = $('#line');
+  clearTimeout(fadeTimer);
+  box.innerHTML = quote(text, face);
+  typeLine(box);
+  lastRemark = g.t;
+  fadeTimer = setTimeout(() => box.replaceChildren(), 5200);
+}
+
+function transition() {
+  $('#timeskip')?.remove();
+  const step = g.brief;
+  if (step.mode !== 'time_skip' || step.error || step.index < step.seek) return;
+  const shade = document.createElement('div');
+  shade.id = 'timeskip';
+  shade.textContent = step.ready ? step.seconds + ' 秒後……' : '醫院模擬推進中……';
+  $('#viewport').append(shade);
+  if (step.ready) {
+    shade.animate([{opacity: 0}, {opacity: 1, offset: .2}, {opacity: 1, offset: .7},
+      {opacity: 0}], 900).onfinish = () => shade.remove();
+  }
 }
 
 function exam() {
@@ -448,6 +500,7 @@ document.addEventListener('click', e => {
     for (const el of panel.querySelectorAll('.powers button')) el.setAttribute('aria-pressed', String(el ===
       target));
     panel.querySelector('.quote p').textContent = dialogue.powers[power];
+    typeLine(panel);
   } else if (op === 'lab') start('lab', 0, arg);
   else if (op === 'chapter') start('story', Number(arg));
   else if (op === 'skill') {
@@ -516,11 +569,21 @@ function sidebar() {
   if (g.chapter) {
     const {
       side,
-      controls,
-      line
+      controls
     } = lessonHTML(g, story, board.simulation.speed, button, quote, auto);
     $('#context').innerHTML = side;
-    $('#storybar').innerHTML = controls;
+    const bar = $('#storybar');
+    const cue = [g.id, g.brief.index, g.brief.ready].join('/');
+    if (bar.dataset.cue !== cue) {
+      bar.dataset.cue = cue;
+      bar.innerHTML = controls;
+      typeLine(bar);
+      transition();
+    } else {
+      const template = document.createElement('template');
+      template.innerHTML = controls;
+      bar.querySelector('nav').replaceWith(template.content.querySelector('nav'));
+    }
     const id = g.id + '/' + g.brief.index;
     if (g.brief.ready && g.brief.index >= g.brief.seek && stepKey !== id) {
       stepKey = id;
@@ -704,10 +767,11 @@ function paint() {
   for (const [seq, , kind, text] of [...g.effects, ...g.logs].sort((a,b)=>a[0]-b[0])) {
     if (seq <= lastFx) continue;
     audio(kind);
-    if (['king', 'awaken', 'ambulance', 'bell', 'crisis'].includes(kind)) hint(text);
-    if (kind === 'king' || kind === 'awaken') {
-
-      $('#line').innerHTML = quote(text, kind === 'awaken' ? 'smug' : 'laughing');
+    if (['ambulance', 'bell', 'crisis'].includes(kind)) hint(text);
+    if (kind === 'awaken') remark(text, 'smug');
+    if (kind === 'king' && g.t - lastRemark > 5) remark(text);
+    if (kind === 'passive' && g.t - lastRemark > 5) {
+      remark(dialogue.triggers[g.power], 'smug');
     }
     if (kind === 'awaken' && prefs.effects) arena.animate([{
       filter: 'brightness(1.55)'
@@ -768,6 +832,8 @@ function receive(data) {
     clearTimeout(endTimer);
     $('#finale').hidden = true;
     $('#line').replaceChildren();
+    $('#timeskip')?.remove();
+    lastRemark = -Infinity;
     lastFx = 0;
     lastLog = -1;
     prevBoard = null;
@@ -794,6 +860,7 @@ function receive(data) {
   data.stats ??= g?.stats || {};
   g = data;
   if (g.mode === 'exam') power = g.power;
+  if (resumed && g.mode === 'exam' && g.t < 3) remark(dialogue.opening);
   if (resumed && g.paused && !panel.open && !pending) menu();
   if (g.ended) {
     if (!['summary', 'ending'].includes(page) && !pending) finish();
