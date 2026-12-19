@@ -87,6 +87,9 @@ class Hospital:
     def call(self, *fields):
         with socket.create_connection(self.address, timeout=2) as sock:
             sock.sendall(("\t".join(map(str, (self.key, *fields))) + "\n").encode())
+            # Large snapshots can stall under CPU pressure. Wait for the same
+            # response, since replaying a command could advance the Core twice.
+            sock.settimeout(10)
             with sock.makefile("rb") as stream:
                 reply = json.loads(stream.readline())
         if "error" in reply:
