@@ -15,7 +15,7 @@ sudo apt install git build-essential python3 python3-venv
 git clone --branch game/reaper-challenge https://github.com/lattalab/EOS-final-proj.git
 cd EOS-final-proj
 python3 -m venv game/.runtime/venv
-game/.runtime/venv/bin/python -m pip install -r server/requirements.txt
+game/.runtime/venv/bin/python -m pip install -r game/requirements.txt
 game/.runtime/venv/bin/python -m game.app
 ```
 
@@ -66,6 +66,55 @@ game/.runtime/venv/bin/python -m game.app
 
 完整規則與設定檔請見 [GAME_DESIGN.md](GAME_DESIGN.md)。
 
+## Docker 與 Web 服務
+
+從 repository 根目錄使用 Docker BuildKit。建置需連網下載 Python 基礎映像、C 編譯器和 Python 套件。遊戲直接依賴列於 `game/requirements.txt`，建置時只複製必要的 Core 原始碼、地圖與遊戲檔案，透過 `game/Dockerfile.dockerignore` 限制建置內容。
+
+```bash
+docker build -f game/Dockerfile -t er-reaper:v0.3 .
+docker run --rm -d --name er-reaper --read-only --cap-drop=ALL --security-opt=no-new-privileges -p 127.0.0.1:8765:8765 er-reaper:v0.3
+curl --fail http://127.0.0.1:8765/healthz
+docker stop -t 20 er-reaper
+```
+
+健康檢查成功後打開 http://127.0.0.1:8765/ 。最後一行是停止指令，請在遊玩結束後執行。容器以 UID 10001 執行，只有遊戲 Web 服務在容器內監聽 8765。不要額外發布 Core 連接埠，或在宿主機直接使用容器專用的 `--container`。SIGTERM 會觸發關閉與子程序清理。
+
+### Cloudflare Tunnel 與手機連線
+
+原版 EOS 的 Gateway 專供原始網站使用。遊戲使用獨立的同源入口。下列操作會對外開放服務，開始前請確認 8765 空閒且願意讓取得網址的人連線。現有服務若佔用該埠請先停止。請勿將私密資料填入遊戲。
+
+1. 在第一個終端機執行 `cloudflared tunnel --url http://127.0.0.1:8765`，保留該程序。複製它輸出的完整 HTTPS 網址。此刻遊戲尚未啟動。
+2. 在第二個終端機設定確切來源並啟動，將範例網址換成剛取得的網址，勿含路徑。選擇以下其中一種啟動方式。
+
+```bash
+export GAME_PUBLIC_ORIGIN=https://your-assigned-name.trycloudflare.com
+docker run --rm --name er-reaper --read-only --cap-drop=ALL --security-opt=no-new-privileges -e GAME_PUBLIC_ORIGIN -p 127.0.0.1:8765:8765 er-reaper:v0.3
+```
+
+或在設定同一環境變數後執行 `game/.runtime/venv/bin/python -m game.app`。確認本機啟動訊息顯示的埠與 Tunnel 一致。
+
+3. 手機與其他電腦打開該 HTTPS 網址，遊戲自動使用同主機的 WSS。每個瀏覽器需允許 Cookie。可先從手機檢查網址下的 `/healthz`。若顯示 Invalid host header，請確認來源及轉送的 Host 完全一致。
+4. 先在第一個終端機按 Ctrl+C 關閉 Tunnel，再停止遊戲。容器可使用 `docker stop -t 20 er-reaper`。結束後執行 `unset GAME_PUBLIC_ORIGIN`。
+
+[Quick Tunnel](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/) 適合臨時測試，網址可能改變。換網址後需重設公開來源並重啟，瀏覽器的舊成績也會留在舊來源。長期服務建議以固定網域、受管理的 Tunnel 或 HTTPS 反向代理轉送 HTTP 與 [WebSocket](https://developers.cloudflare.com/network/websockets/)，保留原始 Host 和 Origin，允許 Upgrade，設定足夠的長連線逾時及入口限流。憑證與密鑰應由主機或平台管理。公開前請在實際網路驗收、更新依賴、限制存取對象並監控資源。
+
+### 容量與隔離
+
+可透過啟動環境變數調整正整數上限，Docker 使用 `-e 名稱=數值`。
+
+| 名稱 | 預設 | 用途 |
+|---|---:|---|
+| GAME_MAX_SESSIONS | 2 | 連線與保留重連名額合計，包含主選單 |
+| GAME_IDLE_SECONDS | 300 | 無玩家訊息逾時 |
+| GAME_RECONNECT_SECONDS | 30 | 離線保留秒數 |
+| GAME_HTTP_RATE | 160 | 全服務 HTTP 請求每秒補充額度，健康檢查除外 |
+| GAME_MESSAGE_RATE | 120 | 每位玩家 WebSocket 每秒訊息額度 |
+| GAME_MESSAGE_BYTES | 2048 | 單則 WebSocket 輸入上限 |
+
+採用單一 ASGI worker。每位玩家有伺服器簽發的 HttpOnly、SameSite Cookie，公開 HTTPS 入口另設 Secure。伺服器驗證 Origin、回合 ID、行動及資源限制。工作階段、密鑰與 Core 都在本機記憶體，重新啟動會中止未完成的遊戲，請重新整理頁面。歷史紀錄在玩家瀏覽器，無須持久化磁碟。若流量超過可用名額，請稍後重新整理。不同玩家請使用不同瀏覽器設定檔或不同裝置。
+
+選用能長時間運行、支援 WebSocket、子程序與本機 TCP 的 Linux VM 或容器主機。起步可用 2 vCPU、1 GiB 記憶體作為雙人測試配置，再依實機負載調整。這是預留餘量的部署建議。每個醫院使用一個 C 程序，結算先關閉原局再重跑對照，其他玩家在線時會縮小推進批次。目前只測兩名同時遊玩，請勿直接擴充至多 worker 或多副本，這會分散工作階段與簽章金鑰。靜態網站託管無法單獨運行此後端。
+
 ## 驗證
 
 從 repository 根目錄執行。已有虛擬環境時可替換 Python 路徑。
@@ -86,6 +135,7 @@ python -m game.tests.profile_round --render summon
 原始專題回歸測試依照 EOS README 執行。測試會建立自己的模擬情境，請勿對正在展示的服務執行重設。
 
 ```bash
+python -m pip install -r server/requirements.txt
 make -C rpi
 python -m unittest discover -s tests -v
 python tests/run_browser.py browser_presentation.py browser_controller.py browser_players.py browser_views.py

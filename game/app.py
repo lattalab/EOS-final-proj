@@ -5,6 +5,7 @@ import json
 import logging
 import secrets
 import socket
+import sys
 import time
 from contextlib import asynccontextmanager, suppress
 from game import sessions
@@ -356,10 +357,13 @@ if __name__ == "__main__":
     build()
     with socket.socket() as listener:
         listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        try:
-            listener.bind(("127.0.0.1", 8765))
-        except OSError:
-            listener.bind(("127.0.0.1", 0))
+        if sys.argv[1:] == ["--container"]:
+            listener.bind(("0.0.0.0", 8765))
+        else:
+            try:
+                listener.bind(("127.0.0.1", 8765))
+            except OSError:
+                listener.bind(("127.0.0.1", 0))
         listener.listen()
         print(
             f"ER Command · http://127.0.0.1:{listener.getsockname()[1]}   Ctrl+C 離開",

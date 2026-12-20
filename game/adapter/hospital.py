@@ -19,6 +19,9 @@ def config(name):
 def build():
     source = ROOT.parent / "rpi"
     dest = ROOT / ".runtime" / "er-core"
+    # The runtime image contains only the binary from the isolated build stage.
+    if not source.exists() and dest.is_file():
+        return dest
     dest.parent.mkdir(exist_ok=True)
     files = ["main.c", "scheduler.c", "keypad_filter.c", "led.c", "buzzer.c"]
     if not dest.exists() or any(
