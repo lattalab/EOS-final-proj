@@ -195,6 +195,7 @@ class CoreIntegration(unittest.TestCase):
         self.assertEqual(s.hospital.state["simulation"]["clock_ms"], 212000)
         self.assertIsNotNone(s.hospital.process.poll())
         self.assertIsNone(s.replay)
+        self.assertTrue(s.has_slot)
         frozen = json.dumps(s.game.snapshot())
         s.replay_batch = 0  # Compare both runs at exactly t=0.
         s.tick()
@@ -207,6 +208,7 @@ class CoreIntegration(unittest.TestCase):
         for _ in range(90):
             s.tick()
         self.assertIsNone(s.replay)
+        self.assertFalse(s.has_slot)
         self.assertIsNotNone(control.director.h.process.poll())
         self.assertEqual(control.director.h.state["simulation"]["clock_ms"], 212000)
         self.assertEqual(control.used["attack"], 0)

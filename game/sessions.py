@@ -2,10 +2,11 @@
 
 import asyncio
 import os
+import re
 import secrets
 import time
 from contextlib import suppress
-from threading import Lock
+from threading import BoundedSemaphore, Lock
 from urllib.parse import urlsplit
 
 from itsdangerous import BadSignature, Signer
@@ -24,11 +25,40 @@ RECONNECT = limit("RECONNECT_SECONDS", 30)
 MESSAGE_BYTES = limit("MESSAGE_BYTES", 2048)
 MESSAGE_RATE = limit("MESSAGE_RATE", 120)
 HTTP_RATE = limit("HTTP_RATE", 160)
-PUBLIC = os.getenv("GAME_PUBLIC_ORIGIN", "").rstrip("/")
+# Connected menus cost no Core. Bound actual hospital processes separately.
+MAX_ACTIVE = limit("MAX_ACTIVE", 1)
+capacity = BoundedSemaphore(MAX_ACTIVE)
+
+
+def public_origin(explicit, render_url):
+    raw = explicit or render_url
+    if not raw:
+        return ""
+    # Trust only a literal HTTPS authority, never a forwarded or request host.
+    match = re.fullmatch(r"https://([a-zA-Z0-9.-]+)(?::([0-9]{1,5}))?/?", raw)
+    if not match:
+        raise ValueError("Expected a single public HTTPS origin")
+    host, port = match.groups()
+    host = host.lower()
+    if len(host) > 253 or any(not re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", label)
+                              for label in host.split(".")):
+        raise ValueError("Invalid public hostname")
+    if not explicit and (not host.endswith(".onrender.com") or port):
+        raise ValueError("Expected Render's HTTPS service URL")
+    if port and not 1 <= int(port) <= 65535:
+        raise ValueError("Invalid public port")
+    return "https://" + host + (f":{int(port)}" if port and int(port) != 443 else "")
+
+
+def server_port():
+    port = int(os.getenv("PORT", "8765"))
+    if not 1 <= port <= 65535:
+        raise ValueError("PORT must be in 1..65535")
+    return port
+
+
+PUBLIC = public_origin(os.getenv("GAME_PUBLIC_ORIGIN"), os.getenv("RENDER_EXTERNAL_URL"))
 external = urlsplit(PUBLIC)
-if PUBLIC and (external.scheme != "https" or not external.hostname or external.username
-               or external.path or external.query or external.fragment or "*" in PUBLIC):
-    raise ValueError("GAME_PUBLIC_ORIGIN requires a single HTTPS origin")
 HOSTS = ["localhost", "127.0.0.1"] + ([external.hostname] if PUBLIC else [])
 COOKIE = "reaper_player"
 signer = Signer(secrets.token_bytes(32), salt="reaper-browser")

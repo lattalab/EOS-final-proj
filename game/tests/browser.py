@@ -18,6 +18,7 @@ class Browser(unittest.TestCase):
         self.process = subprocess.Popen(
             [sys.executable, "-m", "game.app"],
             cwd=ROOT,
+            env=dict(os.environ, GAME_MAX_ACTIVE="2") if self._testMethodName == "test_independent_players" else None,
             stdout=subprocess.PIPE,
             text=True,
         )

@@ -5,6 +5,8 @@ import subprocess
 import sys
 import time
 import unittest
+from unittest.mock import patch
+from threading import BoundedSemaphore
 from pathlib import Path
 from urllib.error import HTTPError
 from urllib.request import urlopen
@@ -16,6 +18,74 @@ from game.adapter.hospital import ROOT
 
 
 class SessionLimits(unittest.TestCase):
+    def test_render_environment(self):
+        from game import sessions
+        host = "https://reaper-challenge-1.onrender.com"
+        self.assertEqual(sessions.public_origin("", host + "/"), host)
+        self.assertEqual(sessions.public_origin("https://game.example", host), "https://game.example")
+        self.assertEqual(sessions.public_origin("", ""), "")
+        for invalid in ("http://test.onrender.com", "https://*.onrender.com", host + ".example",
+                        host + "/x", host + "?x", "https://user@test.onrender.com", host + ":1234"):
+            with self.assertRaises(ValueError):
+                sessions.public_origin("", invalid)
+        with patch.dict(os.environ, PORT="10000"):
+            self.assertEqual(sessions.server_port(), 10000)
+        with patch.dict(os.environ, PORT="65536"):
+            with self.assertRaises(ValueError):
+                sessions.server_port()
+
+    def test_single_active_hospital_and_release(self):
+        from game import sessions
+        from game.app import Session
+        with patch.object(sessions, "capacity", BoundedSemaphore(1)):
+            first, second = Session(), Session()
+            try:
+                with patch("game.app.Hospital", side_effect=RuntimeError("startup failed")):
+                    with self.assertRaises(RuntimeError):
+                        first.start("exam", seed=43)
+                self.assertFalse(first.has_slot)
+                first.start("exam", seed=43)
+                hospital = first.hospital
+                second.start("story", 1)
+                self.assertIn("忙碌", second.error)
+                self.assertIsNone(second.hospital)
+                second.start("practice")
+                self.assertEqual(second.game.mode, "practice")
+                self.assertIsNone(hospital.process.poll())
+                first.handle({"action":"menu"})
+                self.assertIsNotNone(hospital.process.poll())
+                second.start("story", 1)
+                self.assertTrue(second.has_slot)
+                # Replacing one Core must work even when the only slot is ours.
+                second.start("story", 2)
+                self.assertEqual(second.game.chapter, 2)
+                second.close()
+                self.assertFalse(second.has_slot)
+            finally:
+                first.close()
+                second.close()
+
+    def test_lab_timeout_releases_hospital_for_another_player(self):
+        from game import sessions
+        from game.app import Session
+        with patch.object(sessions, "capacity", BoundedSemaphore(1)):
+            first, second = Session(), Session()
+            try:
+                first.start("lab", seed=43)
+                first.game.input("touch", value=True)
+                process = first.hospital.process
+                first.last -= 181
+                first.tick()
+                self.assertEqual(first.game.mode, "practice")
+                self.assertTrue(first.game.touch)
+                self.assertIsNone(first.hospital)
+                self.assertIsNotNone(process.poll())
+                second.start("story", 1)
+                self.assertTrue(second.has_slot)
+            finally:
+                first.close()
+                second.close()
+
     def test_ownership_limits_and_process_cleanup(self):
         server = subprocess.Popen(
             [sys.executable, "-m", "game.app"], cwd=ROOT.parent, text=True,

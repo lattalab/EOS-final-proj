@@ -75,13 +75,24 @@ game/.runtime/venv/bin/python -m game.app
 從 repository 根目錄使用 Docker BuildKit。建置需連網下載 Python 基礎映像、C 編譯器和 Python 套件。遊戲直接依賴列於 `game/requirements.txt`，建置時只複製必要的 Core 原始碼、地圖與遊戲檔案，透過 `game/Dockerfile.dockerignore` 限制建置內容。
 
 ```bash
-docker build -f game/Dockerfile -t er-reaper:v0.3 .
-docker run --rm -d --name er-reaper --read-only --cap-drop=ALL --security-opt=no-new-privileges -p 127.0.0.1:8765:8765 er-reaper:v0.3
+docker build -f game/Dockerfile -t er-reaper:v0.4 .
+docker run --rm -d --name er-reaper --read-only --cap-drop=ALL --security-opt=no-new-privileges -p 127.0.0.1:8765:8765 er-reaper:v0.4
 curl --fail http://127.0.0.1:8765/healthz
 docker stop -t 20 er-reaper
 ```
 
 健康檢查成功後打開 http://127.0.0.1:8765/ 。最後一行是停止指令，請在遊玩結束後執行。容器以 UID 10001 執行，只有遊戲 Web 服務在容器內監聽 8765。不要額外發布 Core 連接埠，或在宿主機直接使用容器專用的 `--container`。SIGTERM 會觸發關閉與子程序清理。
+
+### 更新現有 Render Web Service
+
+保留原有 Docker 服務、Singapore 區域與 Free 方案。確認連結 `lattalab/EOS-final-proj` 的 `game/reaper-challenge`，Root Directory 留空，Dockerfile 為 `game/Dockerfile`，Build Context 為 repository 根目錄。Health Check Path 可用 `/healthz`。
+
+1. 在 Environment 核對 `GAME_PUBLIC_ORIGIN`。已填入正確的公開 HTTPS 網址即可保留。未設定時使用 Render 提供的 `RENDER_EXTERNAL_URL`，只接受確切的 HTTPS 子網域 `*.onrender.com`，不接受設定值帶萬用字元。自訂網域需明確填入 `GAME_PUBLIC_ORIGIN`，不要附帶路徑或查詢參數。僅允許該公開來源及本機，不開放所有 Host。
+2. 保留平台提供的 `PORT`。容器在 `0.0.0.0` 監聽該埠，未指定時為 8765。Core 永遠只監聽容器內回送位址。公開網站自動使用同源 WSS。
+3. 如果關閉 Auto-Deploy，在服務的 Deploys 頁面選 **Manual Deploy → Deploy latest commit**。等待狀態變為 Live，核對 Git Commit。部署會中止現有考核，瀏覽器需重新整理。
+4. 使用 Dashboard 實際顯示的網址檢查 `/healthz`，再開首頁，確認 HTML 的 `application-version` 為 `0.4`。試開訓練、重整頁面、回主選單，確認連線與操作。
+
+[Render Free](https://render.com/docs/free) 在 15 分鐘沒有入站流量後休眠，冷啟動需等待。每個 workspace 每月共用 750 小時。[Free Web Service](https://render.com/docs/compute-plans) 配置 0.1 CPU、512 MB。流量取決於 workspace 方案，請在 Dashboard 查看 [outbound bandwidth](https://render.com/docs/outbound-bandwidth) 使用量。不要用定時請求阻止休眠。資源受限時，開場及結算對照可能較慢。
 
 ### Cloudflare Tunnel 與手機連線
 
@@ -92,7 +103,7 @@ docker stop -t 20 er-reaper
 
 ```bash
 export GAME_PUBLIC_ORIGIN=https://your-assigned-name.trycloudflare.com
-docker run --rm --name er-reaper --read-only --cap-drop=ALL --security-opt=no-new-privileges -e GAME_PUBLIC_ORIGIN -p 127.0.0.1:8765:8765 er-reaper:v0.3
+docker run --rm --name er-reaper --read-only --cap-drop=ALL --security-opt=no-new-privileges -e GAME_PUBLIC_ORIGIN -p 127.0.0.1:8765:8765 er-reaper:v0.4
 ```
 
 或在設定同一環境變數後執行 `game/.runtime/venv/bin/python -m game.app`。確認本機啟動訊息顯示的埠與 Tunnel 一致。
@@ -108,6 +119,7 @@ docker run --rm --name er-reaper --read-only --cap-drop=ALL --security-opt=no-ne
 
 | 名稱 | 預設 | 用途 |
 |---|---:|---|
+| GAME_MAX_ACTIVE | 1 | 同時使用醫院的名額。考核、對照、權能試驗與簡報共用，主選單及假人練習不占用 |
 | GAME_MAX_SESSIONS | 2 | 連線與保留重連名額合計，包含主選單 |
 | GAME_IDLE_SECONDS | 300 | 無玩家訊息逾時 |
 | GAME_RECONNECT_SECONDS | 30 | 離線保留秒數 |
@@ -117,7 +129,7 @@ docker run --rm --name er-reaper --read-only --cap-drop=ALL --security-opt=no-ne
 
 採用單一 ASGI worker。每位玩家有伺服器簽發的 HttpOnly、SameSite Cookie，公開 HTTPS 入口另設 Secure。伺服器驗證 Origin、回合 ID、行動及資源限制。工作階段、密鑰與 Core 都在本機記憶體，重新啟動會中止未完成的遊戲，請重新整理頁面。歷史紀錄在玩家瀏覽器，無須持久化磁碟。若流量超過可用名額，請稍後重新整理。不同玩家請使用不同瀏覽器設定檔或不同裝置。
 
-選用能長時間運行、支援 WebSocket、子程序與本機 TCP 的 Linux VM 或容器主機。起步可用 2 vCPU、1 GiB 記憶體作為雙人測試配置，再依實機負載調整。這是預留餘量的部署建議。每個醫院使用一個 C 程序，結算先關閉原局再重跑對照，其他玩家在線時會縮小推進批次。目前只測兩名同時遊玩，請勿直接擴充至多 worker 或多副本，這會分散工作階段與簽章金鑰。靜態網站託管無法單獨運行此後端。
+選用能長時間運行、支援 WebSocket、子程序與本機 TCP 的 Linux VM 或容器主機。非 Free 主機可從 2 vCPU、1 GiB 記憶體起步，設定 GAME_MAX_ACTIVE=2 驗證兩局獨立考核，再依實機負載調整。這是預留餘量的部署建議。每個醫院使用一個 C 程序，結算先關閉原局再重跑對照，其他玩家在線時會縮小推進批次。目前只測兩名同時遊玩，請勿直接擴充至多 worker 或多副本，這會分散工作階段與簽章金鑰。靜態網站託管無法單獨運行此後端。
 
 ## 驗證
 

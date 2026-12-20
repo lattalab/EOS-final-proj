@@ -19,5 +19,7 @@ COPY game/assets/references/game_concept_art.png game/assets/references/
 COPY --from=compiler /build/er-core game/.runtime/er-core
 USER 10001:10001
 EXPOSE 8765
-HEALTHCHECK --interval=15s --timeout=4s --start-period=8s --retries=3 CMD ["python","-c","from urllib.request import urlopen; urlopen('http://127.0.0.1:8765/healthz', timeout=3).close()"]
+# Use Debian's Bash builtins to avoid importing a second Python HTTP stack
+# on every probe while the Free instance is CPU-throttled.
+HEALTHCHECK --interval=30s --timeout=10s --start-period=150s --retries=3 CMD ["/bin/bash", "-ec", "exec 3<>/dev/tcp/127.0.0.1/${PORT:-8765}\nprintf 'GET /healthz HTTP/1.0\\r\\nHost: 127.0.0.1\\r\\n\\r\\n' >&3\nread -r protocol status reason <&3\ntest \"$status\" = 200"]
 ENTRYPOINT ["sh", "game/entrypoint.sh"]

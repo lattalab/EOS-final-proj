@@ -29,9 +29,15 @@ class Session:
         self.hospital = self.game = self.client = None
         self.replay = self.comparison = None
         self.replay_batch = 2
+        self.has_slot = False
         self.error = ""
         self.id = ""
         self.last = self.disconnected = time.monotonic()
+
+    def release_slot(self):
+        if self.has_slot:
+            self.has_slot = False
+            sessions.capacity.release()
 
     def stop_replay(self):
         if self.replay:
@@ -55,18 +61,22 @@ class Session:
             if self.replay.ended:
                 self.comparison = self.replay.director.stats.copy()
                 self.stop_replay()
+                self.release_slot()
         except (OSError, ValueError, RuntimeError, Rejected):
             logger.exception("Comparison unavailable")
             self.stop_replay()
             self.comparison = {"unavailable": True}
+            self.release_slot()
 
-    def close(self):
+    def close(self, *, keep_slot=False):
         self.stop_replay()
         self.comparison = None
         if self.hospital:
             self.hospital.close()
         self.hospital = self.game = None
         self.id = ""
+        if not keep_slot:
+            self.release_slot()
 
     def start(self, mode, chapter=0, seed=None, power="disturb"):
         if mode not in ("exam", "practice", "tutorial", "story", "lab"):
@@ -79,11 +89,21 @@ class Session:
             seed = secrets.randbelow(2147483647) + 1
         if type(seed) != int or not 1 <= seed <= 2147483647:
             return
-        self.close()
+        needs_core = mode in ("exam", "story", "lab")
+        self.close(keep_slot=needs_core)
         self.error = ""
-        if mode in ("exam", "story", "lab"):
-            self.hospital = Hospital()
-        self.game = Engine(mode, seed, self.hospital, chapter if mode == "story" else 0, power)
+        if needs_core:
+            if not self.has_slot and not sessions.capacity.acquire(blocking=False):
+                self.error = "醫院目前忙碌，已有玩家進行模擬。可先使用假人訓練，稍後再試。"
+                return
+            self.has_slot = True
+        try:
+            if needs_core:
+                self.hospital = Hospital()
+            self.game = Engine(mode, seed, self.hospital, chapter if mode == "story" else 0, power)
+        except Exception:
+            self.close()
+            raise
         logger.info("Started %s seed=%d", mode, seed)
         self.id = secrets.token_hex(12)
         self.last = time.monotonic()
@@ -105,6 +125,11 @@ class Session:
             elif g.brief.mode == "fast_forward":
                 dt = min(dt * 3, 1)
         g.advance(g.t + dt)
+        if self.hospital and g.mode == "practice":
+            # The lab transitions back to local dummies at the time limit.
+            self.hospital.close()
+            self.hospital = None
+            self.release_slot()
         if g.ended and self.hospital:
             self.hospital.close()
 
@@ -132,7 +157,8 @@ class Session:
         elif g.brief and not g.paused and action in ("prev", "replay"):
             seek = max(0, g.brief.index - int(action == "prev"))
             self.start("story", g.chapter)
-            self.game.brief.seek = seek
+            if self.game:
+                self.game.brief.seek = seek
         elif action == "pause":
             g.paused = m.get("value") is True
             g.path.clear()
@@ -364,11 +390,12 @@ if __name__ == "__main__":
     build()
     with socket.socket() as listener:
         listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        port = sessions.server_port()
         if sys.argv[1:] == ["--container"]:
-            listener.bind(("0.0.0.0", 8765))
+            listener.bind(("0.0.0.0", port))
         else:
             try:
-                listener.bind(("127.0.0.1", 8765))
+                listener.bind(("127.0.0.1", port))
             except OSError:
                 listener.bind(("127.0.0.1", 0))
         listener.listen()
