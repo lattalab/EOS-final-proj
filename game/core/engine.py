@@ -35,30 +35,21 @@ def rank(score):
     return next(row[1:] for row in reversed(B["ranks"]) if score >= row[0])
 
 
-def protection(p, handoffs):
-    if p["id"] in handoffs or (p["ambulance"] and not p.get("ambulance_triaged")):
-        return "安全交接"
-    if p["status"].startswith("moving_"):
-        return "載人轉送"
-    if p["status"] not in (
-        "triage",
-        "triaging",
-        "waiting",
-        "called",
-        "consulting",
-        "wait_bed",
-        "bed",
-        "recovery",
-        "wait_er",
-    ):
-        return {
-            "resuscitating": "急救中", "er_arrived": "急救交接",
-            "surgery": "手術中", "or_arrived": "手術交接",
-            "wait_or": "等待手術", "wait_recovery": "術後安置",
-        }.get(p["status"], "資源預留")
-    if p["emergency_state"]:
-        return "評估中"
-    return ""
+def protection(p):
+    # A protected scheduler resource is independent of combat eligibility.
+    return "SOS 評估中" if p["emergency_state"] else ""
+
+
+def blink_travel(start, end):
+    """Integrate the piecewise linear speed curve across any frame boundaries."""
+    curve = B["blink"]["curve"]
+    total = 0
+    for (a, low), (b, high) in zip(curve, curve[1:]):
+        left, right = max(a, start), min(b, end)
+        if right > left:
+            midpoint = ((left + right) / 2 - a) / (b - a)
+            total += (right - left) * (low + (high - low) * midpoint)
+    return total
 
 
 class Engine:
@@ -84,6 +75,12 @@ class Engine:
         self.targets, self.active, self.shields, self.damage = {}, {}, {}, {}
         self.logs, self.effects, self.points, self.outcomes = [], [], {}, []
         self.hits = 0
+        self.streak_id, self.streak = None, 0
+        self.deferred = {}
+        self.struck = set()
+        self.total_damage = self.skill_damage = 0
+        self.walked = self.blinked = 0
+        self.last_power = None
         self.power = power if mode in ("exam", "lab") else None
         self.power_at = B["powers"][power]["interval"] if self.power else 0
         self.triggers = self.successes = self.warning = 0
@@ -130,9 +127,6 @@ class Engine:
 
     def sync(self, s):
         tasks = {task["id"]: task for task in s["tasks"]}
-        handoffs = {
-            t["patient_id"] for t in tasks.values() if t["handoff"] and t["status"] != "done"
-        }
         self.targets = {}
         for p in s["patients"]:
             i, level = p["id"], p["initial_level"]
@@ -142,7 +136,7 @@ class Engine:
                 "pos": geo.patient_position(p, s),
                 "level": level,
                 "code": p["code"],
-                "protected": protection(p, handoffs),
+                "protected": "已收割" if self.points.get(i, {}).get("bonus") else protection(p),
                 "scored": i in self.points,
             }
         for i, (task_id, deadline) in list(self.active.items()):
@@ -151,21 +145,43 @@ class Engine:
                 self.resolve(i, "cancelled")
             elif task and task["status"] == "done":
                 finished = task.get("finished_ms", 0) - self.origin_ms
-                self.resolve(i, "assessed" if finished <= deadline * 1000 else "bonus")
+                self.resolve(i, "assessed" if finished <= deadline * 1000 else "bonus", finished / 1000)
             elif not task:
                 self.resolve(i, "cancelled")
             elif self.t >= deadline:
                 self.resolve(i, "bonus")
-        # Damage survives triage changes, transport and other temporary shields.
+        # A handoff may already own the request. Retry only on a fresh Core
+        # snapshot, never award a player for a task someone else created.
+        for i, (retry, expires) in list(self.deferred.items()):
+            if i not in self.targets or self.t >= expires:
+                del self.deferred[i]
+                self.damage.pop(i, None)
+                if i in self.targets:
+                    self.note("challenge", self.targets[i]["code"] + " · 暫緩到期，未計分")
+            elif self.t >= retry and not self.targets[i]["protected"]:
+                self.request_assessment(i, expires)
+        # Damage survives triage changes and transport.
         self.damage = {i: n for i, n in self.damage.items() if i in self.targets}
         present = {p["id"] for p in s["patients"] if p["status"] != "discharged"}
         self.shields = {i: v for i, v in self.shields.items() if i in present and v > self.t}
 
-    def resolve(self, i, outcome):
+    def request_assessment(self, i, expires=None):
+        task = self.director.h.challenge(i)
+        if task is None:
+            if expires is None:
+                self.note("challenge", self.targets[i]["code"] + " · 等待安全交接，尚未計分")
+            self.deferred[i] = self.t + 1, expires or self.t + B["challenge"]
+            return
+        self.deferred.pop(i, None)
+        self.active[i] = (task, self.t + B["challenge"])
+        self.award(i, "base")
+
+    def resolve(self, i, outcome, finished=None):
         task, _ = self.active.pop(i)
         self.outcomes.append([i, task, outcome, self.t])
         self.damage.pop(i, None)
-        self.shields[i] = self.t + B["shield"]
+        if outcome == "assessed":
+            self.shields[i] = (self.t if finished is None else finished) + B["shield"]
         if i in self.targets:
             self.fx(outcome, self.targets[i]["pos"])
         if outcome == "bonus":
@@ -192,6 +208,12 @@ class Engine:
         self.note("score", f"{target['code']} {label} +{value}")
 
     def protection(self, i):
+        if i not in self.targets:
+            return "已離場"
+        if self.points.get(i, {}).get("bonus"):
+            return "已收割"
+        if i in self.deferred:
+            return "等待交接"
         if reason := self.targets[i]["protected"]:
             return reason
         if i in self.active:
@@ -199,7 +221,12 @@ class Engine:
         if self.shields.get(i, 0) > self.t:
             return "保護期"
 
-    def hit(self, i, base):
+    def decay(self, i):
+        return B["decay"][min(self.streak, len(B["decay"]) - 1)] if i == self.streak_id else 1
+
+    def hit(self, i, base, *, skill=False, rate=1):
+        if self.ended or i not in self.targets:
+            return False
         target = self.targets[i]
         if reason := self.protection(i):
             self.fx(
@@ -208,8 +235,13 @@ class Engine:
                 reason,
             )
             return False
-        amount = round(base * B["multipliers"][target["level"]])
-        self.damage[i] = min(B["hp"], self.damage.get(i, 0) + amount)
+        amount = round(base * B["multipliers"][target["level"]] * rate)
+        amount = min(B["hp"] - self.damage.get(i, 0), amount)
+        self.damage[i] = self.damage.get(i, 0) + amount
+        self.struck.add(i)
+        self.total_damage += amount
+        if skill:
+            self.skill_damage += amount
         self.fx("hit", target["pos"], amount)
         if self.damage[i] >= B["hp"]:
             if self.training or self.mode == "lab":
@@ -217,13 +249,7 @@ class Engine:
                 self.fx("practice", target["pos"])
                 self.damage.pop(i)
             else:
-                task = self.director.h.challenge(i)
-                if task is None:
-                    self.damage[i] = B["hp"] - 1
-                    self.note("error", "現場忙碌，挑戰未成立")
-                    return False
-                self.active[i] = (task, self.t + B["challenge"])
-                self.award(i, "base")
+                self.request_assessment(i)
         return True
 
     def passive(self):
@@ -236,6 +262,7 @@ class Engine:
         self.power_at += spec["interval"]
         self.triggers += 1
         count = self.director.activate(self, spec["count"])
+        self.last_power = count
         self.successes += count
         self.note("passive", f"{spec['label']} · 成功 {count} 次")
 
@@ -374,7 +401,12 @@ class Engine:
         target, reason = self.selection()
         self.swing = None
         bonus = B["attack"]["damage"] * B["empower"]["bonus"] if "empower" in self.buff else 0
-        if target is not None and self.hit(target, amount + bonus):
+        enhanced = bool(bonus or amount != B["attack"]["damage"])
+        rate = 1 if enhanced else self.decay(target)
+        if target is not None and self.hit(target, amount + bonus, skill=enhanced, rate=rate):
+            if not enhanced:
+                self.streak = self.streak + 1 if target == self.streak_id else 1
+                self.streak_id = target
             self.buff.pop("empower", None)
             self.hits += 1
             self.lesson("hit")
@@ -397,12 +429,13 @@ class Engine:
             end = geo.blink(self.pos, target, spec["range"], self.phantom)
             if geo.distance(end, self.pos) < 0.01:
                 return False
+            self.blinked += geo.distance(self.pos, end)
             self.fx("trail", self.pos, end)
             self.pos, self.path = end, []
         if skill == "sweep":
             for i, p in self.targets.items():
                 if geo.distance(self.pos, p["pos"]) <= spec["range"]:
-                    self.hit(i, spec["damage"])
+                    self.hit(i, spec["damage"], skill=True)
         if "duration" in spec:
             self.buff[skill] = self.t + spec["duration"]
         if not self.tools["infinite"]:
@@ -565,22 +598,24 @@ class Engine:
                 factor = B["finalSpeed"] if self.phantom else B["normalSpeed"]
                 if "speed" in self.buff:
                     factor *= S["speed"]
-                # Integrate cubic speed decay exactly across the interval.
                 travel = dt
                 if "blink" in self.buff:
-                    left = self.buff["blink"] - self.t
-                    travel += (
-                        (B["blink"]["speed"] - 1)
-                        * (left**4 - (left - dt) ** 4)
-                        / (4 * B["blink"]["duration"] ** 3)
-                    )
-                before = self.pos
+                    elapsed = B["blink"]["duration"] - (self.buff["blink"] - self.t)
+                    travel = blink_travel(elapsed, elapsed + dt)
+                start = before = self.pos
                 amount = travel * factor * 62 / B["walkSeconds"]
                 if self.stick_until > self.t:
                     self.pos = geo.steer(before, self.stick, amount, self.phantom)
                 else:
+                    # Count route legs, including corners crossed within a frame.
+                    legs = len(self.path)
+                    path = self.path[:]
                     self.pos = geo.advance(before, self.path, amount)
-                if before != self.pos:
+                    for corner in path[:legs - len(self.path)]:
+                        self.walked += geo.distance(before, corner)
+                        before = corner
+                self.walked += geo.distance(before, self.pos)
+                if start != self.pos:
                     self.lesson("move")
             self.t = now
             if self.mode in ("exam", "lab") and now >= B["round"]:
@@ -600,6 +635,7 @@ class Engine:
                 for i, (task, _) in self.active.items():
                     self.outcomes.append([i, task, "unfinished", self.t])
                 self.active.clear()
+                self.deferred.clear()
                 self.shields.clear()
                 self.damage.clear()
                 self.targets.clear()
@@ -644,6 +680,7 @@ class Engine:
 
     def snapshot(self):
         landing = geo.blink(self.pos, self.blink_aim, B["blink"]["range"], self.phantom) if self.blink_aim else None
+        preview = None if self.chapter or self.ended else self.candidate()
         return {
             "mode": self.mode,
             "seed": self.seed,
@@ -664,7 +701,12 @@ class Engine:
                              and self.t >= self.cd["blink"] and self.ep >= B["blink"]["cost"] *
                              (S["discount"] if "discount" in self.buff else 1)),
             "aim": self.aim,
-            "preview": None if self.chapter or self.ended else self.candidate(),
+            "preview": preview,
+            "decay": 1 if "zone" in self.buff or "empower" in self.buff else self.decay(preview),
+            "deferred": list(self.deferred),
+            "lastPower": self.last_power,
+            "performance": dict(unique=len(self.struck), damage=self.total_damage, skill=self.skill_damage,
+                                walked=round(self.walked, 1), blinked=round(self.blinked, 1)) if self.ended else None,
             "locked": self.locked if self.swing else None,
             "ep": self.ep,
             "cd": self.cd,

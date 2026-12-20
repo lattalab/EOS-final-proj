@@ -129,7 +129,8 @@ class Hospital:
             task = self.call("EPOCH", self.state["instance"], "EMERGENCY", patient)
         except Rejected:
             return None
-        if task["source"] == "dashboard" and task["kind"] == "aid" and task["auto_managed"]:
+        if (task["source"] == "dashboard" and task["kind"] == "aid" and task["auto_managed"]
+                and task["patient_id"] == patient and not any(t["id"] == task["id"] for t in self.state["tasks"])):
             return task["id"]
 
     def service_bell(self, task_id):

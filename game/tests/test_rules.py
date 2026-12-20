@@ -25,9 +25,10 @@ class Rules(unittest.TestCase):
     def test_er_eligibility_and_feedback(self):
         from game.core.engine import protection
         p = dict(id=1, ambulance=True, ambulance_triaged=True, emergency_state="")
-        for status, reason in [("wait_er", ""), ("moving_er", "載人轉送"),
-                               ("resuscitating", "急救中"), ("surgery", "手術中")]:
-            self.assertEqual(protection(dict(p, status=status), set()), reason)
+        for status in ("waiting", "wait_er", "moving_er", "resuscitating", "surgery",
+                       "triage", "consulting", "er_reserved", "bed", "er_arrived"):
+            self.assertEqual(protection(dict(p, status=status)), "")
+            self.assertEqual(protection(dict(p, status=status, emergency_state="pending")), "SOS 評估中")
         g = self.g
         g.targets = {1: g.targets[1]}
         g.input("attack", [12, 49])
@@ -263,7 +264,7 @@ class Rules(unittest.TestCase):
         self.assertEqual((g.lock, g.cd["attack"]), (0.35, 0.4))
         g.advance(8)
         self.assertFalse(g.buff)
-        self.assertAlmostEqual(g.ep, 59)
+        self.assertAlmostEqual(g.ep, 55)
         for t in (30, 60, 90):
             g.advance(t)
             self.assertTrue(g.input("zone"))
@@ -294,6 +295,8 @@ class Rules(unittest.TestCase):
         self.assertEqual(g.damage[1], 35)
         self.assertAlmostEqual(distance((18, 49), g.pos), 18.2)
         g.advance(1.51)
+        self.assertIn("blink", g.buff)
+        g.advance(3)
         self.assertNotIn("blink", g.buff)
 
     def test_blink_and_miss(self):
@@ -320,13 +323,13 @@ class Rules(unittest.TestCase):
         for tick in range(1, 19):
             g.advance(tick / 10)
             g.input("hold", [26, 49])
-        self.assertEqual(g.damage, {1: 35, 2: 70})
+        self.assertEqual(g.damage, {1: 35, 2: 67})
         self.assertEqual(g.hits, 3)
         g.advance(4)
         g.input("attack", [26, 49])
         g.advance(4.4)
         self.assertEqual(g.hits, 4)
-        self.assertNotIn(2, g.damage)
+        self.assertEqual(g.damage[2], 95)
 
     def test_triage_damage_aging_and_scoring_once(self):
         for level, (base, bonus) in enumerate(B["levels"]):
@@ -367,15 +370,17 @@ class Rules(unittest.TestCase):
             self.assertFalse(g.hit(1, 150))
             self.assertNotIn(1, g.damage)
             self.assertEqual(g.outcomes[-1][2], "assessed")
-            g.t = 11
-            g.hit(1, 150)
+            g.t = 24.99
+            self.assertFalse(g.hit(1, 150))
+            g.t = 25
+            self.assertTrue(g.hit(1, 150))
             self.assertEqual(g.score, base)
             state["tasks"][0]["status"] = "assigned"
-            g.t = 26
+            g.t = 40
             g.sync(state)
             self.assertEqual(g.score, base + bonus)
-            g.t = 40
-            g.hit(1, 150)
+            g.t = 41
+            self.assertFalse(g.hit(1, 150))
             g.t = 56
             g.sync(state)
             self.assertEqual(g.score, base + bonus)
@@ -384,6 +389,105 @@ class Rules(unittest.TestCase):
             p["status"] = "discharged"
             g.sync(state)
             self.assertFalse(g.targets or g.damage or g.shields)
+
+    def test_decay_switch_miss_and_skill_exemptions(self):
+        for touch in (False, True):
+            g = Engine("practice")
+            g.input("touch", value=touch)
+            g.tool("level", 5)
+            def swing(target=2):
+                g.pos = g.targets[target]["pos"]
+                self.assertTrue(g.input("attack", g.pos))
+                g.input("release")
+                g.advance(g.t + 1)
+            for expected in (20, 18, 16, 14, 12, 10, 10):
+                before = g.total_damage
+                swing()
+                self.assertEqual(g.total_damage - before, expected)
+            g.pos = (70, 49)
+            g.input("attack", [70, 49])
+            g.input("release")
+            g.advance(g.t + 8)
+            self.assertEqual(g.decay(2), .5)
+            swing(1)
+            self.assertEqual(g.decay(2), 1)
+            swing()
+            self.assertEqual(g.streak, 1)
+            g.input("sweep")
+            g.input("empower")
+            swing()
+            self.assertEqual(g.skill_damage, 24*2 + 40)
+            self.assertEqual(g.streak, 1)
+            g.input("zone")
+            swing(1)
+            self.assertEqual(g.streak_id, 2)
+            self.assertEqual(g.decay(2), .9)
+            self.assertEqual(g.skill_damage, 24*2 + 40 + 40)
+
+    def test_combo_counts_actual_hp_and_freezes(self):
+        g = self.g
+        g.tool("level", 4)
+        g.tool("count", 1)
+        g.input("attack", [13, 49])
+        g.advance(.3)
+        g.input("sweep")
+        g.input("empower")
+        g.advance(.81)
+        g.input("attack", [13, 49])
+        g.advance(1.1)
+        self.assertEqual((g.streak, g.total_damage, g.skill_damage, g.hits), (1, 100, 75, 2))
+        self.assertEqual(g.struck, {1})
+        self.assertNotIn(1, g.damage)
+
+    def test_deferred_challenge_and_rescue_clock(self):
+        g = Engine("exam")
+        replies = iter((None, None, 31, None))
+        g.director = SimpleNamespace(h=SimpleNamespace(challenge=lambda i: next(replies)))
+        p = dict(id=1, code="S01", location="A", seat=1, simulated=True, auto_managed=True,
+                 initial_level=4, status="surgery", emergency_state="")
+        state = dict(patients=[p], tasks=[])
+        g.sync(state)
+        g.hit(1, 100)
+        self.assertFalse(g.hit(1, 100))
+        self.assertEqual(g.score, 0)
+        for g.t in (.25, 1, 1.5, 2):
+            g.sync(state)
+        self.assertEqual(g.active, {1:(31, 17)})
+        self.assertEqual(g.score, 25)
+        state["tasks"] = [dict(id=31, status="done", finished_ms=3250)]
+        g.t = 3.5
+        g.sync(state)
+        self.assertEqual(g.shields[1], 28.25)
+        g.paused = True
+        g.advance(90)
+        self.assertEqual(g.t, 3.5)
+        g.paused = False
+        g.pos = g.targets[1]["pos"]
+        g.input("sweep")
+        self.assertFalse(g.damage)
+        g.t = 28.25
+        g.hit(1, 100)
+        g.t += 15
+        g.sync(state)
+        self.assertFalse(g.deferred or g.active or g.damage)
+        self.assertEqual(g.score, 25)
+
+    def test_blink_integrates_burst_fatigue_and_awakening(self):
+        for t, speed in ((0, .7), (150, 1)):
+            g = Engine("exam")
+            g.advance(t)
+            g.input("blink", [46, 49])
+            g.input("move", [90, 49])
+            for elapsed, factor in ((1, 1.5), (1.5, 2.0625), (3, 3.375), (4, 4.375)):
+                g.paused = True
+                frozen = g.pos, g.t, dict(g.buff)
+                g.advance(t+5)
+                self.assertEqual(frozen, (g.pos, g.t, g.buff))
+                g.paused = False
+                g.advance(t+elapsed)
+                self.assertAlmostEqual(distance((46,49),g.pos), factor*speed*62/5)
+            self.assertAlmostEqual(g.walked, distance((46,49),g.pos))
+            self.assertAlmostEqual(g.blinked, 6.4)
 
     def test_final_phase_and_freeze(self):
         g = Engine("exam")
@@ -419,7 +523,7 @@ class Rules(unittest.TestCase):
         g = Engine("tutorial")
         g.input("move", [16, 49])
         g.advance(0.5)
-        for t in [1.2, 2.8]:
+        for t in [1.2, 2.8, 4.2]:
             g.input("attack", [13, 49])
             g.input("release")
             g.advance(t)

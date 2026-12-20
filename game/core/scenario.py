@@ -183,7 +183,7 @@ class Director:
                         break
         elif game.power == "disturb":
             for i, target in game.targets.items():
-                if target["protected"] or i in game.active or game.shields.get(i, 0) > game.t:
+                if game.protection(i):
                     continue
                 task = h.challenge(i)
                 if task is not None and task not in self.metrics.sos:
