@@ -9,6 +9,42 @@ class Rules(unittest.TestCase):
     def setUp(self):
         self.g = Engine("practice")
 
+    def test_central_spawn_combo_and_awakening(self):
+        g = Engine("exam")
+        self.assertEqual(g.pos, (50, 49))
+        self.assertEqual(legal(g.pos)[0], g.pos)
+        for t in (0, 30, 60, 90, 120, 150):
+            g.advance(t)
+            for skill, cd in (("sweep", 4), ("empower", 6), ("blink", 5), ("zone", 30)):
+                self.assertTrue(g.input(skill, [48 if g.pos[0] == 50 else 50, 49]))
+                self.assertEqual(g.cd[skill], t + cd)
+            self.assertEqual(g.ep, 25)
+        self.assertTrue(g.phantom)
+        self.assertEqual(g.used["zone"], 6)
+
+    def test_er_eligibility_and_feedback(self):
+        from game.core.engine import protection
+        p = dict(id=1, ambulance=True, ambulance_triaged=True, emergency_state="")
+        for status, reason in [("wait_er", ""), ("moving_er", "載人轉送"),
+                               ("resuscitating", "急救中"), ("surgery", "手術中")]:
+            self.assertEqual(protection(dict(p, status=status), set()), reason)
+        g = self.g
+        g.targets = {1: g.targets[1]}
+        g.input("attack", [12, 49])
+        g.targets[1]["protected"] = "急救中"
+        g.advance(.2)
+        self.assertEqual(g.effects[-1][-1], "急救中")
+        self.assertFalse(g.damage)
+        g.targets[1]["protected"] = ""
+        g.advance(.4)
+        g.targets[1]["pos"] = (10, 49)
+        g.advance(.61)
+        self.assertEqual(g.effects[-1][-1], "前搖中目標移出")
+        self.assertEqual(g.selection()[1], "超出距離")
+        g.input("aim", [40, 49])
+        g.targets[1]["pos"] = (14, 49)
+        self.assertEqual(g.selection()[1], "近處目標在扇形外")
+
     def test_routes_and_blink(self):
         start, other = (32, 25), (50, 25)
         self.assertEqual(route(start, other), [(32, 42), (32, 49), (50, 49), (50, 42), other])
@@ -65,14 +101,14 @@ class Rules(unittest.TestCase):
         g.input("attack", [12, 49])
         self.assertFalse(g.input("attack", [12, 49]))
         g.input("move", [35, 49])
-        g.advance(0.29)
+        g.advance(0.19)
         g.input("hold", [40, 49])
         self.assertEqual(g.snapshot()["locked"][1], (12, 49))
         self.assertEqual(g.damage, {})
         self.assertEqual(g.pos, (18, 49))
-        g.advance(0.31)
+        g.advance(0.21)
         self.assertEqual(g.damage, {1: 35})
-        g.advance(0.7)
+        g.advance(0.45)
         g.path.clear()
         self.assertEqual(g.pos, (18, 49))
         for t in [2, 2.5, 2.9, 3.1]:
@@ -83,10 +119,10 @@ class Rules(unittest.TestCase):
         for tick in range(32, 65):
             g.advance(tick / 10)
             g.input("hold", [13, 49])
-        self.assertEqual(g.used["attack"], 4)
+        self.assertEqual(g.used["attack"], 6)
         g.input("release")
         g.advance(10)
-        self.assertEqual(g.used["attack"], 4)
+        self.assertEqual(g.used["attack"], 6)
 
     def test_preview_priority_and_moving_target(self):
         g = self.g
@@ -103,7 +139,7 @@ class Rules(unittest.TestCase):
         self.assertEqual(g.snapshot()["preview"], 2)
         g.targets[2]["pos"] = (20, 49)
         self.assertIsNone(g.snapshot()["preview"])
-        g.advance(0.31)
+        g.advance(0.21)
         self.assertEqual(g.damage, {})
         self.assertEqual(g.snapshot()["preview"], 2)
 
@@ -143,17 +179,20 @@ class Rules(unittest.TestCase):
         g.advance(0.15)
         self.assertEqual(g.damage[1], 84)
         self.assertNotIn("empower", g.buff)
-        self.assertEqual((g.lock, g.cd["attack"]), (0.35, 0.6))
+        self.assertEqual((g.lock, g.cd["attack"]), (0.35, 0.4))
         g.advance(8)
         self.assertFalse(g.buff)
         self.assertAlmostEqual(g.ep, 59)
-        for t in (40, 80):
+        for t in (30, 60, 90):
             g.advance(t)
             self.assertTrue(g.input("zone"))
-        g.advance(120)
+        g.advance(119.99)
         self.assertFalse(g.input("zone"))
-        self.assertEqual(g.used["zone"], 3)
         self.assertEqual(g.ep, 100)
+        g.advance(120)
+        self.assertTrue(g.input("zone"))
+        self.assertEqual(g.used["zone"], 5)
+        self.assertEqual(g.ep, 60)
         g.ep = 9
         self.assertFalse(g.input("blink", [23, 49]))
         self.assertEqual(g.cd["blink"], 0)
@@ -191,7 +230,7 @@ class Rules(unittest.TestCase):
             p["pos"] = (95, 80)
         g.advance(0.36)
         self.assertFalse(g.damage)
-        self.assertEqual(g.cd["attack"], 0.8)
+        self.assertEqual(g.cd["attack"], 0.45)
         self.assertTrue(any(e[2] == "miss" for e in g.effects))
 
     def test_each_swing_samples_once(self):
@@ -200,12 +239,13 @@ class Rules(unittest.TestCase):
         for tick in range(1, 19):
             g.advance(tick / 10)
             g.input("hold", [26, 49])
-        self.assertEqual(g.damage, {1: 35, 2: 35})
-        self.assertEqual(g.hits, 2)
+        self.assertEqual(g.damage, {1: 35, 2: 70})
+        self.assertEqual(g.hits, 3)
         g.advance(4)
         g.input("attack", [26, 49])
         g.advance(4.4)
-        self.assertEqual(g.damage[2], 70)
+        self.assertEqual(g.hits, 4)
+        self.assertNotIn(2, g.damage)
 
     def test_triage_damage_aging_and_scoring_once(self):
         for level, (base, bonus) in enumerate(B["levels"]):

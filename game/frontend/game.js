@@ -444,8 +444,8 @@ function transition() {
 function exam() {
   open('實習生考核　·　180 秒', quote(dialogue.opening) +
     '<div class="phases"><b>0 – 150 秒　走廊追擊</b><b>最後 30 秒　幻影覺醒</b></div>' +
-    '<p class="keys">' + actions.map(a => '<kbd>' + controlLabel(a) + '</kbd> ' + names[a]).join('　') + '</p><p>' +
-  help() + '</p>' +
+    '<p class="keys">' + actions.map(a => '<kbd>' + controlLabel(a) + '</kbd> ' + names[a] + ' ' + b[a].cd + 's').join('　') + '</p><p>' +
+  help() + '</p><p>金色準星是預計目標。出刀後方向鎖定，目標仍可移動。灰色護盾表示交接、轉送、急救、手術或評估等保護狀態。候急救時若無保護仍可攻擊。</p>' +
     '<h3>選擇一項冥界權能　<small>自動發動 · 不消耗 EP</small></h3><div class="powers">' +
     Object.entries(b.powers).map(([id, spec]) => `<button data-do="power-${id}" ${spec.enabled?'':'disabled'} aria-pressed="${power===id}">
     ${art(id)}<b>${spec.label}</b><small>${spec.enabled?'每 '+spec.interval+' 秒':'尚未支援'}</small>
@@ -578,7 +578,7 @@ function tools() {
   const select = (k, n, min) =>
     `<label>${n}<select data-tool="${k}">${[0,1,2,3,4,5].filter(v=>v>=min).map(v=>`<option ${t[k]===v?'selected':''}>${v}</option>`).join('')}</select></label>`;
   return '<small>自由訓練　 /　 ∞</small>' + toggle('infinite', '無限 EP') + toggle('instant', '無技能 CD') +
-    toggle('unlimited', '不限領域次數') + toggle('phantom', '幻影覺醒') + select('count', '假人數量', 1) + select('level', '假人等級',
+    toggle('phantom', '幻影覺醒') + select('count', '假人數量', 1) + select('level', '假人等級',
       0) +
     button('tool-resetEP', '補滿 EP') + button('tool-resetCD', '重置 CD') + button('tool-resetMarks', '重置 HP') + button(
       'tool-defaults', '恢復預設') + '<p>權能實測 · 另開獨立醫院，三分鐘後回到假人訓練</p>' +
@@ -719,12 +719,10 @@ function hud() {
     const a = el.dataset.do.slice(6),
       cd = Math.max(0, g.cd[a] - g.t),
       cost = (b[a].cost || 0) * (g.buff.discount ? scenarios.discount : 1);
-    const count = a === 'zone' && !g.tools.unlimited ? b.zone.limit - g.used.zone : null;
     el.style.setProperty('--cd', Math.min(100, cd / b[a].cd * 100) + '%');
-    el.classList.toggle('unavailable', g.ep < cost || count === 0);
+    el.classList.toggle('unavailable', g.ep < cost);
     el.classList.toggle('active', !!g.buff[a] || (a === 'blink' && input.casting));
-    setText(el.querySelector('small'), a === 'attack' ? '長按連擊' : cost + ' EP' + (count === null ? '' : ' · ' +
-      count + '次'));
+    setText(el.querySelector('small'), a === 'attack' ? '長按連擊' : cost + ' EP');
     setText(el.querySelector('b'), cd ? cd.toFixed(1) : '');
   }
   setText($('#controls'), input.casting ? '閃現 · 左鍵確認 / 右鍵取消' : prefs.tips ? help() : '');

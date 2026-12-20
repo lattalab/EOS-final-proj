@@ -149,7 +149,7 @@ export function overlay(floor) {
     for (const [i, target] of Object.entries(g.targets)) {
       const hp = Math.max(0, b.hp - (g.damage[i] || 0));
       const [x, y] = xy(target.pos);
-      if (+i === g.preview && !input.casting && !hover) ring(target.pos, 4, '#ffda83');
+      if (target.protected && !g.active[i]) text(target.pos, '◇ ' + target.protected, '#c9c3e8', 60);
       c.fillStyle = '#211328ed';
       c.fillRect(x - 29, y - 54, 58, 10);
       c.fillStyle = g.active[i] ? '#ff4c65' : target.protected ? '#aba3bf' : '#70efc2';
@@ -160,6 +160,11 @@ export function overlay(floor) {
       else if (g.shields[i] > g.t) text(target.pos, '◇ ' + Math.ceil(g.shields[i] - g.t), '#88ffe8', 61);
       else if (g.damage[i]) text(target.pos, 'L' + target.level + ' · ' + hp, '#ffd6f3', 59);
     }
+    const predicted = g.targets[g.preview];
+    if (predicted && !input.casting && (!hover || hover === 'attack')) {
+      ring(predicted.pos, 4, '#ffda83');
+      text(predicted.pos, '▼ ' + predicted.code, '#ffe27a', 90);
+    }
     for (const [, time, kind, pos, val] of g.effects) {
       const a = g.t - time;
       if (!settings.effects && !['score', 'hit', 'practice', 'protected', 'miss', 'bonus', 'assessed'].includes(
@@ -167,19 +172,21 @@ export function overlay(floor) {
       c.save();
       c.globalAlpha = Math.max(0, 1 - a);
       if (kind === 'attack') {
-        if (a < val[2] || a >= val[2] + val[3]) {
+        const missed = g.effects.some(e => e[2] === 'miss' && e[1] === time + val[2]);
+        const recovery = missed ? Math.min(val[3], b.attack.miss - val[2]) : val[3];
+        if (a < val[2] || a >= val[2] + recovery) {
           c.restore();
           continue;
         }
         const angle = Math.atan2(val[0][1] - pos[1], 1.6 * (val[0][0] - pos[0]));
         const width = b.attack.arc * Math.PI / 180;
-        const end = angle - width / 2 + width * Math.min(1, (a - val[2]) * 2 / val[3]);
+        const end = angle - width / 2 + width * Math.min(1, (a - val[2]) * 2 / recovery);
         c.beginPath();
         c.arc(...xy(pos), val[1] * 10, angle - width / 2, end);
         c.lineWidth = 10;
         c.strokeStyle = '#ffe3ff';
         c.stroke();
-        c.globalAlpha = a < val[2] ? .3 : Math.max(0, 1 - (a - val[2]) / val[3]);
+        c.globalAlpha = a < val[2] ? .3 : Math.max(0, 1 - (a - val[2]) / recovery);
         sector(pos, val[0], val[1], b.attack.arc, '#fff4bd');
       } else if (kind === 'sweep') ring(pos, b.sweep.range * Math.min(1, a * 3), '#d778ff', true);
       else if (kind === 'trail') {
@@ -190,7 +197,7 @@ export function overlay(floor) {
         c.lineWidth = 7;
         c.stroke();
       } else if (kind === 'miss' || kind === 'protected') {
-        if (settings.pop) text(pos, kind === 'miss' ? 'MISS' : 'PROTECTED · ' + val, '#fff', 78 + 40 * a);
+        if (settings.pop) text(pos, kind === 'miss' ? 'MISS · ' + val : 'PROTECTED · ' + val, '#fff', 78 + 40 * a);
       } else if (kind === 'assessed' || kind === 'bonus') {
         const saved = kind === 'assessed';
         c.globalAlpha = Math.max(0, 1 - a / 1.5);
@@ -207,7 +214,7 @@ export function overlay(floor) {
         }
       } else if (['score', 'hit', 'practice'].includes(kind)) {
         if (kind === 'hit' && a < .2 && settings.effects) ring(pos, 4, '#fff', true);
-        if (settings.pop) text(pos, kind === 'score' ? '+' + val : kind === 'hit' ? '−' + val : '危機！',
+        if (settings.pop) text(pos, kind === 'score' ? '+' + val : kind === 'hit' ? 'HIT −' + val : '危機！',
           '#ffda82', 95 + a * 60);
       } else ring(pos, 3 + 10 * a, '#ffe3ff', true);
       c.restore();

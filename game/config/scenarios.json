@@ -1,7 +1,7 @@
 {
   "initial":15, "warmup":32, "nurses":9, "doctors":3, "er":2, "stations":2, "beds":10, "carts":10,
-  "phases":[[0,"開局高流量",15],[30,"回穩期",0],[60,"一般運作",8],[150,"幻影覺醒",8]],
-  "levels":[2,3,3,4,4,5,5], "bedProbability":0.65, "arrivalDelayMs":1200,
+  "phases":[[0,"開局高流量",15],[30,"回穩期",0],[60,"一般運作",6],[150,"幻影覺醒",6]],
+  "levels":[1,1,2,2,2,2,2,3,3,3,3,3,4,4,4,4,5,5,5,5], "bedProbability":0.65, "arrivalDelayMs":1200,
   "ambulances":[60,90,120,150], "bells":[3,5], "ward":[1,2], "king":[2,3],
   "bellWindow":[21,163], "wardWindow":[65,167], "kingWindow":[15,146],
   "retry":3, "supply":35, "discount":0.5, "speed":1.35, "buffSeconds":9,

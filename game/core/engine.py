@@ -13,7 +13,6 @@ SKILLS = ("sweep", "empower", "blink", "zone")
 TOOLS = {
     "infinite": False,
     "instant": False,
-    "unlimited": False,
     "phantom": False,
     "count": 3,
     "level": 3,
@@ -52,7 +51,11 @@ def protection(p, handoffs):
         "recovery",
         "wait_er",
     ):
-        return "預留、急救或手術"
+        return {
+            "resuscitating": "急救中", "er_arrived": "急救交接",
+            "surgery": "手術中", "or_arrived": "手術交接",
+            "wait_or": "等待手術", "wait_recovery": "術後安置",
+        }.get(p["status"], "資源預留")
     if p["emergency_state"]:
         return "評估中"
     return ""
@@ -63,7 +66,8 @@ class Engine:
         self.mode, self.seed, self.chapter = mode, seed, chapter
         self.t = self.score = self.step = self.seq = 0
         self.ended = self.phantom = self.paused = False
-        self.pos, self.aim, self.path = (18, 49), (12, 30), []
+        self.pos = (50, 49) if mode in ("exam", "lab") else (18, 49)
+        self.aim, self.path = (12, 30), []
         self.ep = B["energy"]
         self.cd = dict.fromkeys(("attack", *SKILLS), 0)
         self.used = self.cd.copy()
@@ -270,11 +274,16 @@ class Engine:
             reach,
             normal["damage"] * (1 + stats.get("bonus", 0)),
         )
+        self.first_target = self.selection(at_start=True)[0]
+        self.first_position = self.targets[self.first_target]["pos"] if self.first_target is not None else None
         self.used["attack"] += 1
         self.fx("attack", self.pos, [self.aim, reach, stats["windup"], stats["recovery"]])
         return True
 
     def candidate(self):
+        return self.selection()[0]
+
+    def selection(self, at_start=False):
         # Lock the sector, never an actor. Sample live positions again at impact.
         if self.swing:
             origin, aim, reach, arc = self.locked[:4]
@@ -284,24 +293,44 @@ class Engine:
         dx, dy = (aim[0] - origin[0]) * 1.6, aim[1] - origin[1]
         if not dx and not dy:
             dx = 1
-        best = None
+        best = shield = None
+        nearby = aligned = False
+        half = math.radians(arc / 2)
         for i, target in self.targets.items():
-            if self.protection(i):
-                continue
             x, y = target["pos"]
             x, y = (x - origin[0]) * 1.6, y - origin[1]
             length = math.hypot(x, y)
-            if length > reach:
-                continue
             angle = math.atan2(abs(dx * y - dy * x), dx * x + dy * y) if length else 0
             key = (angle, length, i)
-            if angle <= math.radians(arc / 2) and (best is None or key < best):
-                best = key
-        return best[2] if best else None
+            reason = self.protection(i)
+            if length <= reach and angle <= half:
+                if reason:
+                    if shield is None or key < shield[0]:
+                        shield = (key, reason)
+                elif best is None or key < best:
+                    best = key
+            elif not reason:
+                nearby |= length <= reach
+                aligned |= angle <= half
+        if best is not None:
+            return best[2], ""
+        if not at_start and self.swing and self.first_target in self.targets:
+            i = self.first_target
+            if reason := self.protection(i):
+                return None, reason
+            if self.targets[i]["pos"] != self.first_position:
+                return None, "前搖中目標移出"
+        if shield:
+            return None, shield[1]
+        if nearby:
+            return None, "近處目標在扇形外"
+        if aligned:
+            return None, "超出距離"
+        return None, "無合法目標"
 
     def impact(self):
         _, origin, aim, reach, amount = self.swing
-        target = self.candidate()
+        target, reason = self.selection()
         self.swing = None
         bonus = B["attack"]["damage"] * B["empower"]["bonus"] if "empower" in self.buff else 0
         if target is not None and self.hit(target, amount + bonus):
@@ -310,17 +339,16 @@ class Engine:
             self.lesson("hit")
         else:
             self.cd["attack"] = min(self.cd["attack"], self.miss_at)
+            self.lock = min(self.lock, self.cd["attack"])
             self.fx(
                 "miss",
-                geo.mix(origin, aim, min(1, reach / max(geo.distance(origin, aim), 1e-8))),
+                geo.mix(origin, aim, min(1, reach / max(geo.distance(origin, aim), 1e-8))), reason,
             )
 
     def cast(self, skill, target):
         spec = B[skill]
         cost = spec["cost"] * (S["discount"] if "discount" in self.buff else 1)
         if self.cd[skill] > self.t or self.ep < cost:
-            return False
-        if skill == "zone" and not self.tools["unlimited"] and self.used[skill] >= spec["limit"]:
             return False
         if skill == "blink":
             if not geo.valid(target):
@@ -420,7 +448,7 @@ class Engine:
                 return True
             if action == "hold" and self.held <= self.t:
                 return False
-            self.held = self.t + 0.85
+            self.held = self.t + 0.55
             return self.attack()
         if action in SKILLS:
             return self.cast(action, point)

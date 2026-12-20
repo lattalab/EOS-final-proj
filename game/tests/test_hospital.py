@@ -23,7 +23,7 @@ class CoreIntegration(unittest.TestCase):
         game = session.game
         game.input("empower")
         game.input("attack", [11, 25])
-        game.input("move", [50, 49])
+        game.input("move", [28, 49])
         session.handle({"id": session.id, "action": "pause", "value": True})
         self.assertTrue(game.paused)
         state = game.snapshot()
@@ -144,6 +144,7 @@ class CoreIntegration(unittest.TestCase):
                     self.assertTrue(0 < game.successes <= 12)
                 self.assertEqual(ambulances, sorted(expected))
                 self.assertEqual(stats["ambulance"], len(expected))
+                self.assertEqual(stats["arrivals"], 40 + len(game.director.metrics.summoned))
                 self.assertEqual(game.triggers, 11 if power == "summon" else 4)
                 self.assertEqual(game.score, 0)
                 self.assertTrue(3 <= stats["bell"] <= 5)

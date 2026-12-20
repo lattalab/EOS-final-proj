@@ -120,7 +120,7 @@ class Browser(unittest.TestCase):
             box["y"] + box["height"] * 0.34,
             button="right",
         )
-        self.wait("state.pos[1]<36")
+        self.wait("state.pos[1]<36", 12000)
         p.mouse.move(box["x"] + box["width"] * 0.08, box["y"] + box["height"] * 0.23)
         p.keyboard.press("r")
         p.keyboard.press("w")
@@ -248,7 +248,7 @@ class Browser(unittest.TestCase):
         self.assertNotEqual(a.evaluate("state.seed"), frozen[1])
         a.evaluate("""other=>channel.send(JSON.stringify({id:other,action:"pause",value:true}))""",frozen[0])
         a.evaluate("""()=>channel.send(JSON.stringify({id:state.id,action:"move",point:[13,31]}))""")
-        self.wait("state.pos[1]<33")
+        self.wait("state.pos[1]<33", 12000)
         a.keyboard.press("w")
         a.keyboard.press("r")
         a.keyboard.press("q")
@@ -346,6 +346,12 @@ class Browser(unittest.TestCase):
         self.wait("state.used.attack===1 && !!window.lastLock")
         self.assertEqual(p.evaluate("lastLock[1]"), aim)
         self.wait("state.t>=state.cd.attack")
+        # Send the first movement in the browser's contact task. On a slow host
+        # two CDP round trips can exceed the 150 ms hold threshold by themselves.
+        p.locator(skill("attack")).evaluate("""el => el.addEventListener('pointerdown', e => {
+          el.dispatchEvent(new PointerEvent('pointermove', {bubbles:true, pointerId:e.pointerId,
+            pointerType:'touch', clientX:e.clientX-36, clientY:e.clientY, buttons:1}));
+        }, {once:true})""")
         finger(1, skill("attack"))
         finger(1, skill("attack"), -36)
         finger(1)
@@ -358,6 +364,7 @@ class Browser(unittest.TestCase):
         finger(2,skill("attack"))
         finger(2,skill("attack"),-30)
         self.wait("state.used.attack>=4")
+        self.assertTrue(p.evaluate("lastLock[1][0] < lastLock[0][0] && lastLock[1][1]===lastLock[0][1]"))
         finger(1,cancel=True)
         p.wait_for_timeout(350)
         before = p.evaluate("[state.pos,state.used.attack]")

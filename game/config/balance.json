@@ -9,9 +9,9 @@
     "curse":{"label":"冥界詛咒","interval":30,"duration":15,"rate":0.5,"enabled":false}
   },
   "ranks": [[0,"D","實習死神"],[50,"C","初級死神"],[150,"B","正式死神"],[300,"A","高級死神"],[500,"S","菁英死神"],[800,"SS","死神大王候選人"]],
-  "attack": {"cd":1.5, "miss":0.75, "windup":0.3, "recovery":0.4, "range":8.5, "arc":125, "damage":25},
-  "sweep": {"cd":8, "cost":15, "range":12.75, "damage":30},
-  "empower": {"cd":10, "cost":10, "duration":8, "bonus":1},
-  "blink": {"cd":10, "cost":10, "range":18.2, "duration":1.5, "speed":2},
-  "zone": {"cd":40, "cost":40, "duration":8, "limit":3, "attack":{"cd":0.6,"windup":0.15,"recovery":0.2,"scale":1.25,"bonus":1}}
+  "attack": {"cd":0.8, "miss":0.4, "windup":0.2, "recovery":0.25, "range":8.5, "arc":125, "damage":25},
+  "sweep": {"cd":4, "cost":15, "range":12.75, "damage":30},
+  "empower": {"cd":6, "cost":10, "duration":8, "bonus":1},
+  "blink": {"cd":5, "cost":10, "range":18.2, "duration":1.5, "speed":2},
+  "zone": {"cd":30, "cost":40, "duration":8, "attack":{"cd":0.4,"windup":0.15,"recovery":0.2,"scale":1.25,"bonus":1}}
 }
