@@ -45,6 +45,87 @@ class Rules(unittest.TestCase):
         g.targets[1]["pos"] = (14, 49)
         self.assertEqual(g.selection()[1], "近處目標在扇形外")
 
+    def test_touch_nearest_lock_and_reselection(self):
+        g = self.g
+        g.input("touch", value=True)
+        g.targets = dict(reversed(list(g.targets.items())))
+        g.targets[1]["pos"] = (17, 49)
+        g.targets[3]["pos"] = (18, 49)
+        g.shields[3] = 10
+        g.input("aim", [30, 49])
+        self.assertEqual(g.snapshot()["preview"], 1)  # Behind, tied with #2.
+        self.assertTrue(g.input("empower"))
+        self.assertTrue(g.input("attack"))
+        self.assertFalse(g.input("attack"))
+        g.targets[2]["pos"] = (18, 49)
+        self.assertEqual(g.candidate(), 1)
+        g.targets[1]["pos"] = (8, 49)
+        g.advance(.2)
+        self.assertFalse(g.damage)
+        self.assertEqual(g.effects[-1][-1], "目標已離開範圍")
+        self.assertIn("empower", g.buff)
+        g.advance(.4)  # Still held. New swing chooses #2.
+        self.assertEqual(g.first_target, 2)
+        g.targets[2]["protected"] = "急救中"
+        g.targets[1]["pos"] = (17, 49)
+        g.advance(.61)
+        self.assertFalse(g.damage)
+        self.assertEqual(g.effects[-1][-1], "急救中")
+        g.advance(.81)
+        g.input("attack")
+        g.advance(1.02)
+        self.assertEqual(g.damage, {1: 70})
+        self.assertNotIn("empower", g.buff)
+
+    def test_touch_zone_single_target_and_sweep(self):
+        g = self.g
+        g.input("touch", value=True)
+        g.targets[1]["pos"] = (12, 49)
+        g.targets[2]["pos"] = (18, 59)
+        self.assertIsNone(g.candidate())
+        self.assertTrue(g.input("zone"))
+        self.assertEqual(g.candidate(), 1)
+        g.input("attack")
+        g.advance(.16)
+        self.assertEqual(g.damage, {1: 70})
+        g.input("sweep")
+        self.assertEqual(g.damage, {2: 42})  # #1 crossed the reset threshold.
+        self.assertEqual(g.hits, 1)
+
+    def test_mobile_blink_confirmation_quick_cast_and_movement(self):
+        g = self.g
+        g.input("touch", value=True)
+        self.assertFalse(g.input("quickBlink"))
+        g.pos = (40, 25)
+        g.input("landing", [41, 25])
+        self.assertFalse(g.snapshot()["canBlink"])
+        for point in ([41, 25], [40, 25], [65, 25]):
+            self.assertFalse(g.input("confirmBlink", point))
+        self.assertEqual((g.ep, g.cd["blink"]), (100, 0))
+        g.input("landing", [46, 25])
+        snap = g.snapshot()
+        self.assertTrue(snap["canBlink"])
+        self.assertTrue(g.input("confirmBlink", snap["landing"]))
+        self.assertEqual(g.pos, snap["landing"])
+        self.assertGreater(g.pos[0], 41)
+        self.assertFalse(g.snapshot()["canBlink"])
+        self.assertTrue(g.input("stick", [0, 1]))
+        g.advance(.1)
+        self.assertGreater(g.pos[1], 25)
+        self.assertTrue(g.input("attack"))
+        g.input("stick", [0, 0])
+        g.advance(5)
+        y = g.pos[1]
+        self.assertTrue(g.input("quickBlink"))
+        self.assertGreater(g.pos[1], y)
+        g.advance(10)
+        g.input("stick", [-1, 0])
+        x = g.pos[0]
+        self.assertTrue(g.input("quickBlink"))
+        self.assertLess(g.pos[0], x)
+        g.input("touch", value=False)
+        self.assertFalse(g.input("quickBlink"))
+
     def test_routes_and_blink(self):
         start, other = (32, 25), (50, 25)
         self.assertEqual(route(start, other), [(32, 42), (32, 49), (50, 49), (50, 42), other])

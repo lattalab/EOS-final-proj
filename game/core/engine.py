@@ -74,6 +74,8 @@ class Engine:
         self.buff = {}
         self.stick_until = 0
         self.stick = (0, 0)
+        self.touch = False
+        self.heading = None
         self.blink_aim = None
         self.locked = None
         self.swing = None
@@ -260,11 +262,15 @@ class Engine:
         self.cd["attack"] = self.t + stats["cd"]
         self.lock = self.t + stats["windup"] + stats["recovery"]
         self.miss_at = self.t + min(stats["cd"], normal["miss"])
+        if self.touch:
+            self.first_target, self.no_target = self.nearest(reach)
+            if self.first_target is not None:
+                self.aim = self.targets[self.first_target]["pos"]
         self.locked = (
             self.pos,
             self.aim,
             reach,
-            normal["arc"],
+            360 if self.touch else normal["arc"],
             self.t + stats["windup"],
         )
         self.swing = (
@@ -274,7 +280,8 @@ class Engine:
             reach,
             normal["damage"] * (1 + stats.get("bonus", 0)),
         )
-        self.first_target = self.selection(at_start=True)[0]
+        if not self.touch:
+            self.first_target = self.selection(at_start=True)[0]
         self.first_position = self.targets[self.first_target]["pos"] if self.first_target is not None else None
         self.used["attack"] += 1
         self.fx("attack", self.pos, [self.aim, reach, stats["windup"], stats["recovery"]])
@@ -283,8 +290,42 @@ class Engine:
     def candidate(self):
         return self.selection()[0]
 
+    def nearest(self, reach):
+        # Linear scan. Stable IDs break exact ties independently of board order.
+        best = shield = None
+        outside = False
+        for i, target in self.targets.items():
+            key = (geo.distance(self.pos, target["pos"]), i)
+            reason = self.protection(i)
+            if key[0] > reach:
+                outside |= not reason
+            elif reason:
+                if shield is None or key < shield[0]:
+                    shield = key, reason
+            elif best is None or key < best:
+                best = key
+        if best is not None:
+            return best[1], ""
+        if shield:
+            return None, shield[1]
+        return None, "超出距離" if outside else "無合法目標"
+
     def selection(self, at_start=False):
-        # Lock the sector, never an actor. Sample live positions again at impact.
+        # The locked arc also preserves the input mode for an in-flight strike.
+        if self.swing and self.locked[3] == 360:
+            i = self.first_target
+            if i is None:
+                return None, self.no_target
+            if i not in self.targets:
+                return None, "目標已離場"
+            if reason := self.protection(i):
+                return None, reason
+            if geo.distance(self.pos, self.targets[i]["pos"]) > self.locked[2]:
+                return None, "目標已離開範圍"
+            return i, ""
+        if self.touch and not self.swing:
+            return self.nearest(self.reach())
+        # Desktop locks only the sector. Sample live positions again at impact.
         if self.swing:
             origin, aim, reach, arc = self.locked[:4]
         else:
@@ -387,7 +428,9 @@ class Engine:
     def practice(self):
         elapsed = self.t
         sequence = self.seq
+        touch = self.touch
         self.__init__("practice")
+        self.touch = touch
         self.t, self.seq = elapsed, sequence
 
     def tool(self, name, value):
@@ -421,15 +464,39 @@ class Engine:
         return True
 
     def input(self, action, point=None, value=None):
-        if self.ended or self.paused or self.chapter:
+        if self.ended or self.chapter:
+            return False
+        if action == "touch" and type(value) is bool:
+            if self.touch != value:
+                self.touch = value
+                self.held = self.stick_until = 0
+                self.heading = self.blink_aim = None
+            return True
+        if self.paused:
             return False
         if action == "stick":
             if not geo.valid(point) or any(abs(v) > 1 for v in point):
                 return False
             self.path.clear()
             self.stick = tuple(point)
+            if any(point):
+                norm = math.hypot(*point)
+                self.heading = (point[0] / norm / 1.6, point[1] / norm)
             self.stick_until = self.t + .35 if any(point) else 0
             return True
+        if action == "quickBlink" and self.touch:
+            if not self.heading:
+                return False
+            return self.cast("blink", [x + d * B["blink"]["range"] for x, d in zip(self.pos, self.heading)])
+        if action == "confirmBlink" and self.touch:
+            if self.blink_aim is None or not geo.valid(point):
+                return False
+            # Do not silently shift a confirmed point if walking changed its legality.
+            if geo.distance(self.pos, point) > B["blink"]["range"] + 1e-7:
+                return False
+            if geo.distance(point, geo.blink(self.pos, point, B["blink"]["range"], self.phantom)) > 1e-7:
+                return False
+            return self.cast("blink", point)
         if action == "landing":
             self.blink_aim = tuple(point) if geo.valid(point) else None
             return point is None or self.blink_aim is not None
@@ -437,6 +504,8 @@ class Engine:
             self.held = 0
             return True
         if action in ("move", "aim", "attack", "hold"):
+            if self.touch and action in ("attack", "hold") and point is None:
+                point = self.aim
             if not geo.valid(point):
                 return False
             self.aim = tuple(point)
@@ -574,6 +643,7 @@ class Engine:
         return packet
 
     def snapshot(self):
+        landing = geo.blink(self.pos, self.blink_aim, B["blink"]["range"], self.phantom) if self.blink_aim else None
         return {
             "mode": self.mode,
             "seed": self.seed,
@@ -586,8 +656,13 @@ class Engine:
             "phantom": self.phantom,
             "pos": self.pos,
             "path": self.path,
-            "landing": geo.blink(self.pos, self.blink_aim, B["blink"]["range"], self.phantom)
-            if self.blink_aim else None,
+            "touch": self.touch,
+            "heading": bool(self.heading),
+            "landing": landing,
+            "landingAim": self.blink_aim,
+            "canBlink": bool(landing and geo.distance(self.pos, landing) >= .01
+                             and self.t >= self.cd["blink"] and self.ep >= B["blink"]["cost"] *
+                             (S["discount"] if "discount" in self.buff else 1)),
             "aim": self.aim,
             "preview": None if self.chapter or self.ended else self.candidate(),
             "locked": self.locked if self.swing else None,

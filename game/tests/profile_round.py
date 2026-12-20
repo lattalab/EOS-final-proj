@@ -79,7 +79,7 @@ def profile(power=None, nurses=None):
         )
 
 
-def render(power=None):
+def render(power=None, *, touch=False):
     """Sample actual WebSocket text and frame intervals without modifying the launcher."""
     import uvicorn
     from playwright.sync_api import sync_playwright
@@ -100,7 +100,8 @@ def render(power=None):
             server = uvicorn.Server(uvicorn.Config(app, log_level="warning"))
             thread = Thread(target=server.run, kwargs={"sockets": [sock]})
             thread.start()
-            page = client.new_page(viewport={"width": 1366, "height": 768})
+            viewport = {"width": 844, "height": 390} if touch else {"width": 1366, "height": 768}
+            page = client.new_page(viewport=viewport, is_mobile=touch, has_touch=touch)
             errors = []
             page.on("pageerror", lambda exc: errors.append(str(exc)))
             page.add_init_script("""window.framesSeen = []; window.delays = [];
@@ -148,7 +149,7 @@ def render(power=None):
               requestAnimationFrame(sample);
             })""")
             print(
-                "Chromium 1366x768",
+                "Chromium 844x390 touch" if touch else "Chromium 1366x768",
                 {k: round(v, 1) for k, v in result.items()},
                 errors[:2],
             )
@@ -166,6 +167,6 @@ def render(power=None):
 
 if __name__ == "__main__":
     if sys.argv[1:2] == ["--render"]:
-        render(*sys.argv[2:3])
+        render(*[arg for arg in sys.argv[2:] if arg != "--touch"], touch="--touch" in sys.argv)
     else:
         profile(*sys.argv[1:2], nurses=int(sys.argv[2]) if len(sys.argv) > 2 else None)

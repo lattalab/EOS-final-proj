@@ -108,7 +108,7 @@ export function overlay(floor) {
   return (g, b, settings, input, hover, board) => {
     // Paint stationary aim and HP once per Core update, independently of rAF.
     const animated = g.effects.length || g.path.length || g.phantom || g.buff.zone || g.buff.empower;
-    const key = animated ? '' : [g.id,g.mode,g.pos,g.aim,g.preview,g.landing,input.destination,input.aim,input.casting,hover,settings.range,
+    const key = animated ? '' : [g.id,g.mode,g.pos,g.aim,g.preview,g.touch,g.locked,g.canBlink,g.landing,input.destination,input.aim,input.casting,hover,settings.range,
       g.brief?.index,g.brief?.ready,g.tools.count,g.tools.level,board ? '' : JSON.stringify(g.damage)].join('|');
     if (key && key === previous && board === lastBoard) return;
     previous = key;
@@ -138,14 +138,36 @@ export function overlay(floor) {
       c.setLineDash([]);
       ring(g.path.at(-1), 1, '#72ffdb');
     }
-    if (g.locked) sector(...g.locked.slice(0, 4), '#fff4bd');
+    if (g.locked?.[3] === 360) ring(g.pos, g.locked[2], '#fff4bd');
+    else if (g.locked) sector(...g.locked.slice(0, 4), '#fff4bd');
     if (input.casting || !g.locked && settings.range && hover === 'blink') {
       ring(g.pos, b.blink.range, '#5befff', true);
       if (!document.documentElement.classList.contains('touch')) ring(input.aim, 2, '#fff');
-      if (input.destination && g.landing) ring(g.landing, 3.5, '#71ffcb', true);
+      if (input.destination && g.landing) {
+        const color = g.canBlink ? '#71ffcb' : '#ff6579';
+        const [x,y] = xy(g.pos), [tx,ty] = xy(g.landing);
+        const angle = Math.atan2(ty - y, tx - x);
+        c.save();
+        c.strokeStyle = color;
+        c.lineWidth = 6;
+        c.beginPath();
+        c.moveTo(x,y);
+        c.lineTo(tx,ty);
+        for (const d of [-.55,.55]) {
+          c.moveTo(tx,ty);
+          c.lineTo(tx - 23*Math.cos(angle+d),ty - 23*Math.sin(angle+d));
+        }
+        c.stroke();
+        c.restore();
+        ring(g.landing, 3.5, color, true);
+        if (!g.canBlink) text(g.landing, '×', color, 42);
+      }
     } else if (!g.locked && settings.range && ['sweep', 'zone'].includes(hover)) {
       ring(g.pos, hover === 'sweep' ? b.sweep.range : b.attack.range * b.zone.attack.scale, '#eac3ff', true);
-    } else if (!g.locked && settings.range) sector(g.pos, g.aim, range, b.attack.arc, '#bdabef');
+    } else if (!g.locked && settings.range) {
+      if (g.touch) ring(g.pos, range, '#bdabef');
+      else sector(g.pos, g.aim, range, b.attack.arc, '#bdabef');
+    }
     for (const [i, target] of Object.entries(g.targets)) {
       const hp = Math.max(0, b.hp - (g.damage[i] || 0));
       const [x, y] = xy(target.pos);
@@ -161,9 +183,9 @@ export function overlay(floor) {
       else if (g.damage[i]) text(target.pos, 'L' + target.level + ' · ' + hp, '#ffd6f3', 59);
     }
     const predicted = g.targets[g.preview];
-    if (predicted && !input.casting && (!hover || hover === 'attack')) {
+    if (predicted && !input.casting && (g.touch || !hover || hover === 'attack')) {
       ring(predicted.pos, 4, '#ffda83');
-      text(predicted.pos, '▼ ' + predicted.code, '#ffe27a', 90);
+      text(predicted.pos, (g.touch && g.locked ? '鎖定 ' : '▼ ') + predicted.code, '#ffe27a', 90);
     }
     for (const [, time, kind, pos, val] of g.effects) {
       const a = g.t - time;

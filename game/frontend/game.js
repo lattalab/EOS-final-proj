@@ -143,6 +143,7 @@ touchControls(input, () => ({g,b}), enabled, send, hint);
 function device() {
   input.clear();
   document.documentElement.classList.toggle('touch', useTouch(prefs.mode));
+  if (g && !g.chapter && !g.ended) send('touch', null, useTouch(prefs.mode));
   arena.classList.remove('expanded');
   $('#stats-toggle').setAttribute('aria-expanded', 'false');
   context = '';
@@ -229,7 +230,7 @@ function menu() {
   open('已暫停', button('back', '繼續遊戲', 'prime') + button('settings', '遊戲設定') +
     (g.mode === 'exam' ? button('restart', '重新考核') : '') + button('exit', '返回主選單'), 'pause');
 }
-const help = () => useTouch(prefs.mode) ? '左搖桿移動 · 拖曳普攻瞄準，長按連擊 · 拖曳閃現，拉回取消 · 點角色追蹤' : `左鍵追蹤人物 · 右鍵移動 · 滑鼠瞄準 · ${key('attack')} 揮刀（可長按） · Esc 選單`;
+const help = () => useTouch(prefs.mode) ? '左搖桿移動 · 普攻自動選最近一人，長按連擊 · 拖曳閃現，拉回取消，點按沿移動方向閃現 · 點角色追蹤' : `左鍵追蹤人物 · 右鍵移動 · 滑鼠瞄準 · ${key('attack')} 揮刀（可長按） · Esc 選單`;
 
 function apply() {
   device();
@@ -445,7 +446,7 @@ function exam() {
   open('實習生考核　·　180 秒', quote(dialogue.opening) +
     '<div class="phases"><b>0 – 150 秒　走廊追擊</b><b>最後 30 秒　幻影覺醒</b></div>' +
     '<p class="keys">' + actions.map(a => '<kbd>' + controlLabel(a) + '</kbd> ' + names[a] + ' ' + b[a].cd + 's').join('　') + '</p><p>' +
-  help() + '</p><p>金色準星是預計目標。出刀後方向鎖定，目標仍可移動。灰色護盾表示交接、轉送、急救、手術或評估等保護狀態。候急救時若無保護仍可攻擊。</p>' +
+  help() + '</p><p>金色準星是預計目標。' + (useTouch(prefs.mode) ? '出刀鎖定最近一人，離開圓圈就會落空。' : '出刀後方向鎖定，目標仍可移動。') + '灰色護盾表示交接、轉送、急救、手術或評估等保護狀態。候急救時若無保護仍可攻擊。</p>' +
     '<h3>選擇一項冥界權能　<small>自動發動 · 不消耗 EP</small></h3><div class="powers">' +
     Object.entries(b.powers).map(([id, spec]) => `<button data-do="power-${id}" ${spec.enabled?'':'disabled'} aria-pressed="${power===id}">
     ${art(id)}<b>${spec.label}</b><small>${spec.enabled?'每 '+spec.interval+' 秒':'尚未支援'}</small>
@@ -559,11 +560,11 @@ function lesson() {
   const mobile = useTouch(prefs.mode);
   const prompts = [
     mobile ? '拖動左下方搖桿，靠近左邊的假人。' : '在主走廊按右鍵，走向左邊的假人。',
-    mobile ? '拖曳右方普攻瞄準，長按連擊。金框標出候選目標。' : `靠近並瞄準金框假人，按 ${key('attack')} 揮刀。每刀只命中一人，出刀鎖定方向，長按逐刀重新瞄準。`,
+    mobile ? '普攻鎖定圓內最近的合法目標。金框標出一人，長按連擊。' : `靠近並瞄準金框假人，按 ${key('attack')} 揮刀。每刀只命中一人，出刀鎖定方向，長按逐刀重新瞄準。`,
     `假人有 100 HP。再按 ${controlLabel('attack')} 命中同一 L2 假人，累積 100 傷害觸發危機。`,
     `按 ${key('sweep')}，360° 環斬，基礎傷害 30。`,
     `按 ${key('empower')}。下一次有效普攻傷害加倍，八秒內有效。`,
-    mobile ? '拖曳閃現，綠色圓圈是有效落點。放開施放，拉回取消。' : `游標移向走廊遠端，按 ${key('blink')} 閃現${prefs.normal?'，再按左鍵確認':''}。可穿牆，落地立即移動，短暫加速逐漸消退。`,
+    mobile ? '拖曳閃現，綠點可施放，紅點無效。拉回取消，點按沿上次搖桿方向閃現。' : `游標移向走廊遠端，按 ${key('blink')} 閃現${prefs.normal?'，再按左鍵確認':''}。可穿牆，落地立即移動，短暫加速逐漸消退。`,
     `按 ${key('zone')} 開啟領域，普攻加倍，疊加祝福可達三倍，攻速與範圍提升，試試長按 ${controlLabel('attack')}。`,
     '技能消耗 EP，每秒恢復 3。下方按鈕的遮罩顯示冷卻秒數。' + button('lesson-energy', '了解 EP 與 CD'),
     '最後 30 秒能穿牆移動及閃現。' + button('lesson-phantom', '體驗幻影覺醒'),
@@ -577,7 +578,8 @@ function tools() {
   const toggle = (k, n) => `<label>${n}<input type="checkbox" data-tool="${k}" ${t[k]?'checked':''}></label>`;
   const select = (k, n, min) =>
     `<label>${n}<select data-tool="${k}">${[0,1,2,3,4,5].filter(v=>v>=min).map(v=>`<option ${t[k]===v?'selected':''}>${v}</option>`).join('')}</select></label>`;
-  return '<small>自由訓練　 /　 ∞</small>' + toggle('infinite', '無限 EP') + toggle('instant', '無技能 CD') +
+  const guide = useTouch(prefs.mode) ? '<p>' + help() + '</p>' : '';
+  return '<small>自由訓練　 /　 ∞</small>' + guide + toggle('infinite', '無限 EP') + toggle('instant', '無技能 CD') +
     toggle('phantom', '幻影覺醒') + select('count', '假人數量', 1) + select('level', '假人等級',
       0) +
     button('tool-resetEP', '補滿 EP') + button('tool-resetCD', '重置 CD') + button('tool-resetMarks', '重置 HP') + button(
@@ -624,7 +626,7 @@ function sidebar() {
     // Tutorial steps may advance while a finger still owns a skill button.
     html('#abilities', actions.map(a => {
       const s = b[a];
-      return `<button class="skill" data-do="skill-${a}" title="${names[a]} · CD ${s.cd}s"><kbd>${key(a)}</kbd>
+      return `<button class="skill" data-do="skill-${a}" title="${names[a]} · CD ${s.cd}s" aria-label="${names[a]}"><kbd>${key(a)}</kbd>
         <i>${a==='attack'?symbols[a]:art(a,names[a])}</i><span>${names[a]}</span><small></small><b></b></button>`;
     }).join(''));
     hover = '';
@@ -725,7 +727,19 @@ function hud() {
     setText(el.querySelector('small'), a === 'attack' ? '長按連擊' : cost + ' EP');
     setText(el.querySelector('b'), cd ? cd.toFixed(1) : '');
   }
-  setText($('#controls'), input.casting ? '閃現 · 左鍵確認 / 右鍵取消' : prefs.tips ? help() : '');
+  const controls = $('#controls');
+  if (g.touch) {
+    const target = g.targets[g.preview];
+    const feedback = prefs.pop && g.effects.findLast(([,t,k]) =>
+      g.t - t < .75 && ['hit','miss','protected'].includes(k));
+    const result = !feedback ? '' : feedback[2] === 'hit' ? 'HIT −' + feedback[4] :
+      (feedback[2] === 'miss' ? 'MISS · ' : '保護 · ') + feedback[4];
+    const label = target ? (g.locked ? '鎖定 ' : '▼ ') + target.code : '範圍內無目標';
+    const blink = !input.destination ? '拖曳瞄準' : g.canBlink ? '放開閃現' : '無法閃現';
+    setText(controls, input.casting ? blink + '\n拉回取消' : label + (result ? '\n' + result : ''));
+  } else {
+    setText(controls, input.casting ? '閃現 · 左鍵確認 / 右鍵取消' : prefs.tips ? help() : '');
+  }
 }
 
 function paint() {
@@ -922,6 +936,10 @@ function receive(data) {
   data.targets ??= g?.targets || {};
   data.stats ??= g?.stats || {};
   g = data;
+  input.confirmTouch();
+  if (resumed && !g.chapter && !g.ended && g.touch !== useTouch(prefs.mode)) {
+    send('touch', null, useTouch(prefs.mode));
+  }
   if (g.mode === 'exam') power = g.power;
   if (resumed && g.mode === 'exam' && g.t < 3) remark(dialogue.opening);
   if (resumed && g.paused && !panel.open && !pending) menu();

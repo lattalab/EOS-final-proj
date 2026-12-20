@@ -79,6 +79,7 @@ export function inputSystem(floor, settings, enabled, send, select, menu, hint) 
     e.preventDefault();
     aim(e);
     if (input.casting) {
+      if (document.documentElement.classList.contains('touch')) return;
       input.casting = false;
       if (enabled()) send('blink', input.aim);
       return;

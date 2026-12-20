@@ -5,7 +5,7 @@
   --safe-t:max(4px,env(safe-area-inset-top));
   --safe-b:max(5px,env(safe-area-inset-bottom));
   --pad:clamp(92px,15vw,142px);
-  --key:clamp(44px,7.3vw,68px);
+  --key:clamp(44px,min(7.3vw,16dvh),68px);
 }
 .touch body:has(#arena:not([hidden])) { overflow:hidden; overscroll-behavior:none }
 .touch #arena {
@@ -51,7 +51,13 @@
 .touch #arena[data-mode=tutorial] #context { border:0; margin:0; padding:0 }
 .touch #arena[data-mode=tutorial] aside>*:not(#context) { display:none }
 .touch #tray { display:contents }
-.touch #controls,.touch #energy small { display:none }
+.touch #energy small { display:none }
+.touch #controls {
+  display:block; position:absolute; right:var(--safe-r); width:var(--pad);
+  bottom:calc(var(--safe-b) + var(--key) * 3.5 + 12px); pointer-events:none;
+  white-space:pre-line; text-align:center; color:#ffe39b; font-size:12px;
+  line-height:1.25; text-shadow:0 1px 3px #110b1c; overflow-wrap:anywhere
+}
 .touch #energy { position:absolute; left:var(--safe-l); bottom:calc(var(--safe-b) + var(--pad) + 5px);
   width:var(--pad)!important; text-align:center; font-size:12px; pointer-events:none }
 .touch #energy progress { height:8px; width:88%; margin:2px auto }
@@ -82,7 +88,9 @@
 }
 .touch [data-do=skill-attack] :is(kbd,small,i) { display:none }
 .touch [data-do=skill-attack]::after { content:'普攻'; font-weight:700; font-size:16px }
-.touch [data-do=skill-blink] { grid-area:1/1 }
+.touch [data-do=skill-sweep] { grid-area:1/1 }
+.touch [data-do=skill-empower] { grid-area:1/2 }
+.touch [data-do=skill-blink] { grid-area:2/1 }
 .touch [data-do=skill-zone] { grid-area:2/2 }
 .touch #arena[data-mode=story] #viewport { width:100%; max-width:calc(165dvh - 180px) }
 .touch #storybar { padding:4px 8px; gap:3px 10px; grid-template-columns:78px 1fr }
