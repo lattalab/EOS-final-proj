@@ -312,6 +312,7 @@ class Browser(unittest.TestCase):
             expect(p.locator(".features b")).to_have_count(6)
             self.assertEqual(self.columns(".features"), 1 if width < 600 else 2)
             self.assertEqual(self.columns(".architecture"), 1)
+            self.assertEqual(self.columns(".credits"), 1)
         self.click("back")
         self.click("training")
         self.click("tutorial")
@@ -349,7 +350,7 @@ class Browser(unittest.TestCase):
         self.wait("state.t>=state.cd.attack")
         # Send the first movement in the browser's contact task. On a slow host
         # two CDP round trips can exceed the 150 ms hold threshold by themselves.
-        p.locator(skill("attack")).evaluate("""el => el.addEventListener('pointerdown', e => {
+        p.locator(skill("attack")).evaluate("""el => document.addEventListener('pointerdown', e => {
           el.dispatchEvent(new PointerEvent('pointermove', {bubbles:true, pointerId:e.pointerId,
             pointerType:'touch', clientX:e.clientX-36, clientY:e.clientY, buttons:1}));
         }, {once:true})""")
@@ -447,6 +448,10 @@ class Browser(unittest.TestCase):
         expect(p.locator(".architecture div")).to_have_count(4)
         self.assertEqual(self.columns(".features"), 3)
         self.assertEqual(self.columns(".architecture"), 7)
+        self.assertEqual(self.columns(".credits"), 2)
+        expect(p.locator(".about")).to_contain_text("從課堂專題到遊戲")
+        expect(p.locator(".about")).to_contain_text("動態提升優先權")
+        expect(p.locator(".features")).to_contain_text("避免同一資源被重複分配")
         self.assertTrue(p.locator("#panel").evaluate("el => el.scrollWidth <= el.clientWidth"))
         self.assertEqual(p.locator(".architecture span").all_text_contents(),
                          ["HTTP / WebSocket", "TCP Socket", "GPIO"])

@@ -12,7 +12,7 @@ class Briefing:
         self.focus = {}
         self.error = ""
         self.elapsed = 0
-        self.original = None
+        self.original = self.urgent = None
         self.beds = {}
         self.waiting = None
         self.started = director.h.state["simulation"]["clock_ms"]
@@ -93,6 +93,8 @@ class Briefing:
                     p
                     for p in people
                     if p[key] == args[0] and (kind != "posture" or p["status"] == "waiting")
+                    and (self.director.chapter != 5 or p == ambulance)
+                    and (self.director.chapter != 6 or args[0] != "moving_er" or p["id"] == self.waiting)
                 ),
                 None,
             )
@@ -142,10 +144,14 @@ class Briefing:
                     t
                     for t in tasks
                     if t["kind"] == args[0]
+                    and (args[1] != "parking_cart" or t["id"] == self.original)
+                    and (args[0] != "site" or not self.urgent or t["id"] == self.urgent)
                     and (t["status"] == args[1] if args[1] != "any" else t["status"] != "done")
                 ),
                 None,
             )
+            if task and args[0] == "site":
+                self.urgent = task["id"]
             if task and args[1] == "returning":
                 self.original = task["id"]
         elif kind in ("preempt", "resume"):
@@ -179,11 +185,8 @@ class Briefing:
             and ambulance["initial_level"] == 1
         ):
             found = ambulance
-        elif kind in ("procedure", "aftercare") and ambulance:
-            if ambulance["status"] in ("bed", "recovery", "discharged") or (
-                kind == "procedure" and ambulance["status"] == "surgery"
-            ):
-                found = ambulance
+        elif kind == "aftercare" and ambulance and ambulance["status"] == "recovery":
+            found = ambulance
         elif kind == "review":
             found = next((p for p in people if p["follow_up"]), None)
         elif kind == "load":
@@ -193,12 +196,20 @@ class Briefing:
             match = not s["simulation"]["auto_arrivals"] and s["simulation"]["burst_spawned"] >= 12
         elif kind == "recover":
             match = lamp != "RED"
+        if found:
+            related = [t for t in tasks if t["patient_id"] == found["id"] and t["status"] != "done"]
+            task = next((t for t in related if t["kind"] == "transport" and t["status"] != "returning"),
+                        next((t for t in related if t["nurse"] and t["status"] != "returning"), None))
+            doctor = (found.get("follow_up") or {}).get("doctor") or found.get("primary_doctor_id")
+            self.focus.update(doctor=doctor, trolley=found.get("trolley"),
+                              nurse=found.get("assigned_nurse_id"), resource=found.get("destination") or found["location"])
         if task:
             self.focus.update(
                 task=task["id"],
                 nurse=task["nurse"]
                 or (f"N{task['suspended_nurse']:02d}" if task["suspended_nurse"] else None),
                 code=task["patient"],
+                trolley=task.get("trolley") or self.focus.get("trolley"),
                 resource=task.get("destination") or task["location"],
                 stage=task["status"],
                 remaining=task["remaining_ms"],
@@ -208,6 +219,11 @@ class Briefing:
                 self.waiting = found["id"]
             self.focus.setdefault("resource", found["location"])
             self.focus.update(code=found["code"], stage=found["status"])
+        if self.director.chapter == 4 and self.original and kind != "overview" and self.index < len(self.steps)-1:
+            self.focus["interrupted"] = self.original
+        if self.director.chapter in (2, 3) and queue:
+            codes = {p["id"]: p["code"] for p in people}
+            self.focus["queue"] = [f"{codes[r['patient_id']]} P{r['effective_priority']}" for r in queue[:4]]
         self.ready = bool(match or task or found)
         if not self.ready and self.elapsed >= 200:
             self.error = "這次尚未觀察到指定狀態，可重播或跳過。"

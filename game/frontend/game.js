@@ -424,7 +424,7 @@ function remark(text, face = 'laughing') {
 
 function readingTime() {
   const step = story[g.chapter - 1].steps[g.brief.index];
-  return Math.max(5500, step.dialogue.length * 170) + (step.mode === 'time_skip' ? 2200 : 0);
+  return Math.max(6500, step.dialogue.length * 190) + (step.mode === 'observe' ? 1800 : 0) + (step.mode === 'time_skip' ? 2200 : 0);
 }
 
 function transition() {
@@ -694,7 +694,7 @@ function hud() {
     (load && prefs.detail ?
       `<small>負載 ${load.score.toFixed(1)}%　候診 ${load.queue} 人</small><p>${Object.entries(load.resources).map(([k,v])=>({nurses:'護理',rooms:'診間',er:'急救',beds:'病床',trolleys:'推床'}[k]+' '+v.used+'/'+v.enabled)).join('　')}</p>` :
       '') +
-    (row ? `<small>一般候診　 /　 L → P</small>` + [row, ...q.filter(r => r !== row)].slice(0, g.chapter ? 4 : 3).map(
+    (row ? `<small>一般候診　 /　 L → P</small>` + (g.chapter ? q : [row, ...q.filter(r => r !== row)]).slice(0, g.chapter ? 4 : 3).map(
       r => {
         const person = board.patients.find(p => p.id === r.patient_id);
         return `<div class="queue">${person?.code||'—'}　L${person?.initial_level||'–'} → P${r.effective_priority}　${r.wait_seconds}s ${r.aging_boost?' ↑'+r.aging_boost:''}</div>`;
