@@ -5,8 +5,8 @@
   "levels": [[10,20],[40,80],[35,70],[30,60],[25,50],[20,40]],
   "powers": {
     "disturb":{"label":"冥界騷動","interval":40,"count":3,"enabled":true},
-    "summon":{"label":"命運召喚","interval":15,"count":1,"enabled":true},
-    "curse":{"label":"冥界詛咒","interval":30,"duration":15,"rate":0.5,"enabled":false}
+    "summon":{"label":"命運召喚","interval":30,"count":1,"enabled":true},
+    "curse":{"label":"冥界詛咒","interval":15,"count":3,"enabled":true}
   },
   "ranks": [[0,"D","實習死神"],[50,"C","初級死神"],[150,"B","正式死神"],[300,"A","高級死神"],[500,"S","菁英死神"],[800,"SS","死神大王候選人"]],
   "attack": {"cd":0.8, "miss":0.4, "windup":0.2, "recovery":0.25, "range":8.5, "arc":125, "damage":25},

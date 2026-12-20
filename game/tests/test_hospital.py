@@ -17,7 +17,7 @@ class CoreIntegration(unittest.TestCase):
 
         session = Session()
         self.addCleanup(session.close)
-        session.start("exam", power="curse")
+        session.start("exam", power="invalid")
         self.assertIsNone(session.game)
         session.start("exam")
         game = session.game
@@ -91,6 +91,7 @@ class CoreIntegration(unittest.TestCase):
             (77, "disturb"),
             (103, "disturb"),
             (43, "summon"),
+            (43, "curse"),
         ]:
             with self.subTest(seed=seed, power=power):
                 h = Hospital()
@@ -103,10 +104,16 @@ class CoreIntegration(unittest.TestCase):
                 scene = h.state["scene"]
                 seen = set()
                 ambulances = []
+                sirens = set()
                 for quarter in range(1, 720):
                     game.advance(quarter / 4)
-                    self.assertEqual(game.triggers, quarter // (60 if power == "summon" else 160))
+                    self.assertEqual(game.triggers, quarter // {"summon":120,"disturb":160,"curse":60}[power])
+                    sirens.update(seq for seq, _, kind, _ in game.logs if kind == "ambulance")
                     self.assertEqual(game.ep, 100)
+                    if power == "curse":
+                        rounds = [t["patient_id"] for t in h.state["tasks"]
+                                  if t["kind"] == "round" and t["status"] != "done"]
+                        self.assertEqual(len(rounds), len(set(rounds)))
                     s = h.state
                     self.assertEqual(s["simulation"]["clock_ms"], start + quarter * 250)
                     self.assertEqual(s["scene"], scene)
@@ -136,16 +143,21 @@ class CoreIntegration(unittest.TestCase):
                 print("Seed", seed, power, game.successes, stats, flush=True)
                 expected = [60, 90, 120, 150]
                 if power == "summon":
-                    expected += list(range(15, 180, 15))
-                    self.assertEqual(len(game.director.metrics.summoned), 11)
-                    self.assertEqual(game.successes, 11)
+                    expected += list(range(30, 180, 30))
+                    self.assertEqual(len(game.director.metrics.summoned), 5)
+                    self.assertEqual(game.successes, 5)
+                elif power == "curse":
+                    self.assertEqual(game.successes, len(game.director.rounds))
+                    self.assertTrue(0 < game.successes <= 33)
+                    self.assertFalse(game.director.metrics.sos)
                 else:
                     self.assertEqual(game.successes, len(game.director.metrics.sos))
                     self.assertTrue(0 < game.successes <= 12)
                 self.assertEqual(ambulances, sorted(expected))
+                self.assertEqual(len(sirens), len(expected))
                 self.assertEqual(stats["ambulance"], len(expected))
                 self.assertEqual(stats["arrivals"], 40 + len(game.director.metrics.summoned))
-                self.assertEqual(game.triggers, 11 if power == "summon" else 4)
+                self.assertEqual(game.triggers, {"summon":5,"disturb":4,"curse":11}[power])
                 self.assertEqual(game.score, 0)
                 self.assertTrue(3 <= stats["bell"] <= 5)
                 self.assertTrue(1 <= stats["ward"] <= 2)

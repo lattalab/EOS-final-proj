@@ -5,7 +5,7 @@ import {
 let ctx, beat = 0;
 export function sound(settings, awakened) {
   function play(freq, seconds = .22, group = 'fx', delay = 0, end = freq) {
-    if (!ctx || document.hidden) return;
+    if (!ctx || document.hidden || !settings().master || !settings()[group]) return;
     const now = ctx.currentTime + delay,
       o = ctx.createOscillator(),
       g = ctx.createGain();

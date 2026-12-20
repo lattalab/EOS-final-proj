@@ -19,6 +19,7 @@ class Director:
         self.version = self.cursor = self.tick = 0
         self.bells = set()
         self.assignments = set()
+        self.rounds = set()
         self.stats = {
             "ambulance": 0,
             "bell": 0,
@@ -155,6 +156,31 @@ class Director:
                     self.metrics.summoned[p["id"]] = p["status"]
                     game.note("summon", p["code"] + " · 命運召喚到院")
                     successful += 1
+        elif game.power == "curse":
+            # Ask the Core to bring forward a real observation round. Only
+            # count a newly created task, never a request or a timer change.
+            for p in h.state["patients"]:
+                i = p["id"]
+                if not p["observation"]["active"] or p["emergency_state"]:
+                    continue
+                if any(t["patient_id"] == i and t["status"] != "done"
+                       for t in h.state["tasks"]):
+                    continue
+                before = {t["id"] for t in h.state["tasks"]}
+                try:
+                    h.call("CARE_DEMO", "round", i)
+                except Rejected:
+                    continue
+                h.refresh()
+                task = next((t for t in h.state["tasks"] if t["id"] not in before
+                             and t["patient_id"] == i and t["kind"] == "round"
+                             and t["auto_managed"]), None)
+                if task and task["id"] not in self.rounds:
+                    self.rounds.add(task["id"])
+                    successful += 1
+                    game.note("care", f"{p['code']} · 權能巡房 #{task['id']}")
+                    if successful >= count:
+                        break
         elif game.power == "disturb":
             for i, target in game.targets.items():
                 if target["protected"] or i in game.active or game.shields.get(i, 0) > game.t:
@@ -202,7 +228,13 @@ class Director:
             kind = e["kind"]
             if kind == "aging":
                 stats["aging"] += 1
-            if kind in WATCH and not (kind == "ambulance" and "救護車抵達" in e["message"]):
+            if kind == "ambulance":
+                # Exams announce the accepted call above, lessons use Core events.
+                if "救護車抵達" not in e["message"]:
+                    game.note("reception", e["message"])
+                elif self.chapter:
+                    game.note("ambulance", e["message"])
+            elif kind in WATCH:
                 game.note(kind, e["message"])
         # Link each reassignment to the exact interrupted task, once per pair.
         for task in s["tasks"]:

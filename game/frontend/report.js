@@ -64,6 +64,7 @@ export function hospitalPage(s, lights, pending) {
   }
   const impact = s.power === 'summon' ?
     `命運召喚帶來 ${s.successes} 輛救護車。終局狀態　${Object.entries(outcomes).map(([k,v])=>k+' × '+v).join('、')}` :
+    s.power === 'curse' ? `冥界詛咒新增 ${s.successes} 次留觀巡房，由 Scheduler 安排護理師。` :
     `冥界騷動建立 ${s.successes} 次 SOS，可關聯 ${t.related} 次搶占。`;
   const header = `<div class="metric head"><span>指標</span><span>本場</span>${
     base ? '<span>對照</span><span>差異　／　相對變化</span>' : ''}</div>`;

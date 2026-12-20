@@ -449,7 +449,7 @@ function exam() {
     '<h3>選擇一項冥界權能　<small>自動發動 · 不消耗 EP</small></h3><div class="powers">' +
     Object.entries(b.powers).map(([id, spec]) => `<button data-do="power-${id}" ${spec.enabled?'':'disabled'} aria-pressed="${power===id}">
     ${art(id)}<b>${spec.label}</b><small>${spec.enabled?'每 '+spec.interval+' 秒':'尚未支援'}</small>
-    ${({disturb:'最多 3 次合法 SOS',summon:'額外召喚 1 輛救護車',curse:'診間進度減速'})[id]}</button>`).join('') +
+    ${({disturb:'最多 3 次合法 SOS',summon:'額外召喚 1 輛救護車',curse:'最多 3 次留觀巡房'})[id]}</button>`).join('') +
     '</div><nav>' + button('begin', '開始 180 秒考核', 'prime') + button('tutorial', '先看教學') + button('back', '返回') +
     '</nav>', 'exam');
 }
@@ -582,7 +582,7 @@ function tools() {
       0) +
     button('tool-resetEP', '補滿 EP') + button('tool-resetCD', '重置 CD') + button('tool-resetMarks', '重置 HP') + button(
       'tool-defaults', '恢復預設') + '<p>權能實測 · 另開獨立醫院，三分鐘後回到假人訓練</p>' +
-    button('lab-disturb', '冥界騷動') + button('lab-summon', '命運召喚');
+    button('lab-disturb', '冥界騷動') + button('lab-summon', '命運召喚') + button('lab-curse', '冥界詛咒');
 }
 
 function sidebar() {
@@ -896,7 +896,8 @@ function receive(data) {
     $('#line').replaceChildren();
     $('#timeskip')?.remove();
     lastRemark = -Infinity;
-    lastFx = 0;
+    // A restored tab receives recent history with its first full snapshot.
+    lastFx = data.t > 0 ? Math.max(data.logs?.[0]?.[0] || 0, data.effects?.at(-1)?.[0] || 0) : 0;
     lastLog = -1;
     prevBoard = null;
     board = null;
