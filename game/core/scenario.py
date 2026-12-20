@@ -49,17 +49,18 @@ class Director:
             # The built-in initial batch makes every sixth arrival an ambulance.
             # Keep the fixed ambulance schedule separate from ordinary intake.
             hospital.call("SIM", "start", seed, 5, 8, 1)
-            for _ in range(S["initial"] - 5):
-                hospital.refresh(
-                    "EXPERIMENT",
-                    "arrival",
-                    r.choice(S["levels"]),
-                    0,
-                    int(r.random() < S["bedProbability"]),
-                    r.randint(0, S["arrivalDelayMs"]),
-                )
+            # Seed a few earlier arrivals with observation needs. Only the Core
+            # can triage, transport, admit or discharge these patients.
+            for level in S["openingLevels"]:
+                hospital.refresh("EXPERIMENT", "arrival", level, 0, 1, 0)
             for _ in range(S["warmup"]):
                 hospital.refresh("EXPERIMENT", "step", 4)
+            active = sum(p["status"] != "discharged" for p in hospital.state["patients"])
+            for _ in range(S["initial"] - active):
+                hospital.refresh("EXPERIMENT", "arrival", r.choice(S["levels"]), 0,
+                                 int(r.random() < S["bedProbability"]), r.randint(0, S["arrivalDelayMs"]))
+            self.warm_departures = hospital.state["simulation"]["spawned"] - S["initial"]
+            self.stats["arrivals"] = S["initial"]
             self.metrics = Metrics(hospital.state)
             self.stats["peak"] = hospital.state["resource_load"]["score"]
             phases = S["phases"]
@@ -267,7 +268,7 @@ class Director:
             light=max(stats["light"], load["state"], key=LEVELS.index),
             preempt=s["statistics"]["preempted"] - a,
             resume=s["performance"]["resumed"] - b,
-            arrivals=s["simulation"]["spawned"],
+            arrivals=s["simulation"]["spawned"] - getattr(self, "warm_departures", 0),
             visits=s["performance"]["visits_done"] - c,
         )
         return s

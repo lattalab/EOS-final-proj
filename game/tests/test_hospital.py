@@ -98,9 +98,15 @@ class CoreIntegration(unittest.TestCase):
                 self.addCleanup(h.close)
                 game = Engine("exam", seed, h, power=power)
                 start = h.state["simulation"]["clock_ms"]
-                self.assertEqual(start, 32000)
+                self.assertEqual(start, 80000)
                 self.assertEqual(h.state["capacity"]["nurses"], 9)
-                self.assertEqual(h.state["simulation"]["spawned"], 15)
+                self.assertEqual(h.state["simulation"]["spawned"] - game.director.warm_departures, 15)
+                self.assertEqual(len(game.targets), 15)
+                self.assertTrue(all(not game.protection(i) for i in game.targets))
+                statuses = {p["status"] for p in h.state["patients"]}
+                self.assertIn("bed", statuses)
+                self.assertIn("er_arrived", statuses)
+                self.assertEqual((game.t, game.score, game.triggers), (0,0,0))
                 scene = h.state["scene"]
                 seen = set()
                 ambulances = []
@@ -186,13 +192,15 @@ class CoreIntegration(unittest.TestCase):
         s.start("exam", seed=43, power="summon")
         plan = list(s.game.director.plan)
         initial = s.hospital.state["patients"]
+        resources = s.hospital.state["resources"]
+        self.assertEqual(s.game.director.metrics.discharged, set())
         def attributes(rows):
             return [(p["id"], p["initial_level"], p["level"], p["status"], p["location"],
                      p["needs_bed"], p["ambulance"]) for p in rows]
         s.last -= 181
         s.tick()
         self.assertTrue(s.game.ended)
-        self.assertEqual(s.hospital.state["simulation"]["clock_ms"], 212000)
+        self.assertEqual(s.hospital.state["simulation"]["clock_ms"], 260000)
         self.assertIsNotNone(s.hospital.process.poll())
         self.assertIsNone(s.replay)
         self.assertTrue(s.has_slot)
@@ -205,12 +213,13 @@ class CoreIntegration(unittest.TestCase):
         self.assertEqual(control.director.plan, plan)
         self.assertEqual(len(control.director.h.state["patients"]), len(initial))
         self.assertEqual(attributes(control.director.h.state["patients"]), attributes(initial))
+        self.assertEqual(resources, control.director.h.state["resources"])
         for _ in range(90):
             s.tick()
         self.assertIsNone(s.replay)
         self.assertFalse(s.has_slot)
         self.assertIsNotNone(control.director.h.process.poll())
-        self.assertEqual(control.director.h.state["simulation"]["clock_ms"], 212000)
+        self.assertEqual(control.director.h.state["simulation"]["clock_ms"], 260000)
         self.assertEqual(control.used["attack"], 0)
         self.assertEqual(control.triggers, 0)
         self.assertEqual(s.comparison["ambulance"], 4)
@@ -220,6 +229,31 @@ class CoreIntegration(unittest.TestCase):
         self.assertEqual(frozen, json.dumps(s.game.snapshot()))
         s.start("practice")
         self.assertIsNone(s.comparison)
+
+    def test_assessment_during_clinical_care_and_transfer(self):
+        for status, at in (("resuscitating", 1.75), ("surgery", 4.75), ("moving_er", 33.5)):
+            with self.subTest(status=status):
+                h = Hospital()
+                try:
+                    g = Engine("exam", 43, h, power=None)
+                    g.advance(at)
+                    i = next(p["id"] for p in h.state["patients"] if p["status"] == status)
+                    self.assertTrue(g.hit(i, 150))
+                    self.assertFalse(g.hit(i, 150))
+                    task_id, deadline = g.active[i]
+                    tasks = [task for task in h.call("STATE")["tasks"]
+                             if task["patient_id"] == i and task["kind"] == "aid" and task["status"] != "done"]
+                    self.assertEqual([task["id"] for task in tasks], [task_id])
+                    if status == "moving_er":
+                        self.assertEqual(tasks[0]["status"], "queued")
+                    self.assertEqual(deadline, at + 15)
+                    g.advance(at + 17)
+                    self.assertEqual(len(g.outcomes), 1)
+                    self.assertIn(g.outcomes[0][2], ("assessed", "bonus"))
+                    self.assertFalse(g.hit(i, 150))
+                    self.assertNotIn(i, g.damage)
+                finally:
+                    h.close()
 
     def test_real_assessment_and_original_level(self):
         h = Hospital()
@@ -265,8 +299,8 @@ class CoreIntegration(unittest.TestCase):
         self.assertNotIn(ready, g.damage)
         self.assertGreater(g.score, 0)
         self.assertEqual(untouched, json.dumps(peer.snapshot()))
-        self.assertEqual(peer_core.call("STATE")["simulation"]["clock_ms"], 32000)
+        self.assertEqual(peer_core.call("STATE")["simulation"]["clock_ms"], 80000)
         h.close()
         peer.paused = False
         peer.advance(1)
-        self.assertEqual(peer_core.state["simulation"]["clock_ms"], 33000)
+        self.assertEqual(peer_core.state["simulation"]["clock_ms"], 81000)
