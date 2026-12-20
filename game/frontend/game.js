@@ -534,7 +534,10 @@ document.addEventListener('click', e => {
     input.use(arg);
     if (arg === 'attack') send('release');
   } else if (op === 'tool') send('tool', arg);
-  else if (op === 'lesson') send(arg);
+  else if (op === 'lesson') {
+    input.clear();
+    send(arg, null, g.step);
+  }
   else handlers[action]?.();
 });
 document.addEventListener('input', e => {
@@ -557,20 +560,43 @@ panel.addEventListener('cancel', e => {
 });
 
 function lesson() {
-  const mobile = useTouch(prefs.mode);
+  const mobile = useTouch(prefs.mode), attack = controlLabel('attack');
+  const q = key('sweep'), w = key('empower'), e = key('blink'), r = key('zone');
+  const combo = [attack, q, w, attack];
   const prompts = [
-    mobile ? '拖動左下方搖桿，靠近左邊的假人。' : '在主走廊按右鍵，走向左邊的假人。',
-    mobile ? '普攻鎖定圓內最近的合法目標。金框標出一人，長按連擊。' : `靠近並瞄準金框假人，按 ${key('attack')} 揮刀。每刀只命中一人，出刀鎖定方向，長按逐刀重新瞄準。`,
-    `假人有 100 HP。再按 ${controlLabel('attack')} 命中同一 L2 假人，累積 100 傷害觸發危機。`,
-    `按 ${key('sweep')}，360° 環斬，基礎傷害 30。`,
-    `按 ${key('empower')}。下一次有效普攻傷害加倍，八秒內有效。`,
-    mobile ? '拖曳閃現，綠點可施放，紅點無效。拉回取消，點按沿上次搖桿方向閃現。' : `游標移向走廊遠端，按 ${key('blink')} 閃現${prefs.normal?'，再按左鍵確認':''}。可穿牆，落地立即移動，短暫加速逐漸消退。`,
-    `按 ${key('zone')} 開啟領域，普攻加倍，疊加祝福可達三倍，攻速與範圍提升，試試長按 ${controlLabel('attack')}。`,
-    '技能消耗 EP，每秒恢復 3。下方按鈕的遮罩顯示冷卻秒數。' + button('lesson-energy', '了解 EP 與 CD'),
-    '最後 30 秒能穿牆移動及閃現。' + button('lesson-phantom', '體驗幻影覺醒'),
-    '三分鐘內權能自動觸發。危機先計分，15 秒內獲救回滿 HP 並保護 10 秒，逾時收割。每人各計一次。' + button('lesson-finish', '完成，進入自由訓練')
+    mobile ? '拖動左下搖桿走幾步，點人物可追蹤。完成後由你按下一步。' : '在走廊按右鍵移動，左鍵追蹤人物。完成後由你按下一步。',
+    mobile ? '點普攻，自動鎖定圓內最近一人。金框就是目標，距離 8.5。長按連擊。' :
+      `滑鼠瞄準金框假人，按 ${attack} 揮刀。距離 8.5，每刀鎖定方向，長按連擊。`,
+    `假人有 100 HP。L2 受傷兩倍，第一刀 50。用 ${attack} 把同一人的 HP 打到零。`,
+    `欸，你打算一直砍同一個人嗎？對 L4 連砍兩刀。每刀降一成，最低五成，等著也不會恢復。`,
+    mobile ? '走到另一個假人旁邊，等金框換人再攻擊。換人命中，傷害恢復！' :
+      `瞄準另一個假人，用 ${attack} 命中。傷害恢復！揮空不算換人。`,
+    `按 ${q} 一次掃中兩人。範圍傷害不會遞減。技能消耗 EP，每秒回復 2.5，按鈕顯示冷卻。`,
+    `別忘了你是死神！按 ${w}，八秒內用 ${attack} 命中。這一刀傷害加倍，不受遞減影響。`,
+    mobile ? '拖曳閃現，綠點可落地，拉回取消。短按沿搖桿方向施放。可穿牆，落地走三秒感受加速與疲勞。' :
+      `移動游標，按 ${e} 閃現${prefs.normal?'再左鍵確認':''}。可穿牆，落地立即走動。先加速，再疲勞，三秒後恢復。`,
+    `按 ${r} 開啟八秒領域，趁現在命中一刀！傷害加倍，CD 0.4 秒，疊加祝福最高三倍。`,
+    `對同一位 L4 用 ${combo.join(' → ')}。技能不會增加或清除連擊遞減。下一招用 ${combo[g.lesson.combo]}。`,
+    g.lesson.ready ? '假人獲救，HP 回滿，保護 25 秒。試著再打他，或換個人吧。正式考核 15 秒內未獲救才有收割獎勵。' :
+      g.active && Object.keys(g.active).length ? '教學模擬 SOS 評估中，先別浪費力氣！三秒後示範救援成功。' :
+      '將假人 HP 打到零，示範危機得分。手術、急救或轉送仍可攻擊。正式考核須等醫院接受 SOS，每人危機與收割各計一次。',
+    '冥界騷動每 40 秒引發 SOS，命運召喚每 30 秒叫救護車，冥界詛咒每 15 秒催巡房。三選一，自動發動。',
+    '最後 30 秒幻影覺醒！移動穿過一道牆試試。速度從醫護的 70% 提到 100%，保護、EP 和冷卻仍有效。'
   ];
-  return `<small>引導教學　${g.step+1} / 10</small><p>${prompts[g.step]}</p>` + button('skip', '跳過教學');
+  const bar = $('#storybar');
+  const title = '引導教學　' + (g.step+1) + ' / ' + prompts.length;
+  const line = prompts[g.step];
+  if (bar.dataset.cue !== line) {
+    bar.dataset.cue = line;
+    bar.innerHTML = quote(line, 'king') + '<nav></nav>';
+    typeLine(bar);
+  }
+  bar.querySelector('nav').innerHTML = (g.step ? button('lesson-lessonPrev','上一步') : '') +
+    button('lesson-retry','重練') + (g.lesson.ready ?
+      button('lesson-lessonNext', g.step === prompts.length-1 ? '自由訓練' : '下一步', 'prime') :
+      '<button disabled>練習中</button>') + button('skip','跳過教學');
+  return `<small>${title}</small><p>${g.lesson.ready?'已完成 ✓':'請依大王提示操作'}</p>` +
+    (g.lesson.last ? `<p>上次普攻 T${g.lesson.last}</p>` : '');
 }
 
 function tools() {
@@ -588,14 +614,14 @@ function tools() {
 }
 
 function sidebar() {
-  const version = [g.mode, g.step, g.chapter, auto, g.brief?.index, g.brief?.ready, g.brief?.seek, board?.simulation
+  const version = [g.mode, g.step, g.lesson?.ready, g.lesson?.combo, g.lesson?.last, g.lesson && Object.keys(g.active).length, g.chapter, auto, g.brief?.index, g.brief?.ready, g.brief?.seek, board?.simulation
     .speed, JSON.stringify(g.tools)
   ].join('-');
   if (context === version) return;
   context = version;
   arena.dataset.mode = g.mode;
   $('#tray').hidden = !!g.chapter;
-  $('#storybar').hidden = !g.chapter;
+  $('#storybar').hidden = !g.chapter && !g.lesson;
   if (g.chapter) {
     const {
       side,
@@ -934,6 +960,7 @@ function receive(data) {
     for (const el of floor.querySelectorAll('[data-slot]')) el.classList.toggle('occupied', occupied.has(el.dataset
       .slot));
   }
+  if (data.lesson && data.step !== g?.step) input.clear();
   const resumed = !g || g.id !== data.id;
   data.logs ??= g?.logs || [];
   data.targets ??= g?.targets || {};

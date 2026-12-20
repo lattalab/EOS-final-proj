@@ -17,18 +17,10 @@ TOOLS = {
     "count": 3,
     "level": 3,
 }
-LESSONS = (
-    "move",
-    "hit",
-    "threshold",
-    "sweep",
-    "empower",
-    "blink",
-    "zone",
-    "energy",
-    "phantom",
-    "finish",
-)
+LESSONS = ("move", "hit", "threshold", "decay", "switch", "sweep", "empower",
+           "blink", "zone", "combo", "rescue", "powers", "phantom")
+LESSON_SKILLS = {"sweep": ("sweep",), "empower": ("empower",), "blink": ("blink",),
+                 "zone": ("zone",), "combo": ("sweep", "empower"), "rescue": SKILLS}
 
 
 def rank(score):
@@ -56,6 +48,9 @@ class Engine:
     def __init__(self, mode, seed=43, hospital=None, chapter=0, power="disturb"):
         self.mode, self.seed, self.chapter = mode, seed, chapter
         self.t = self.score = self.step = self.seq = 0
+        self.lesson_ready = False
+        self.combo = 0
+        self.combo_target = self.demo_until = None
         self.ended = self.phantom = self.paused = False
         self.pos = (50, 49) if mode in ("exam", "lab") else (18, 49)
         self.aim, self.path = (12, 30), []
@@ -120,7 +115,7 @@ class Engine:
         ):
             self.targets[i + 1] = {
                 "pos": pos,
-                "level": 2 if self.mode == "tutorial" else self.tools["level"],
+                "level": (2 if self.step <= 2 else 4) if self.mode == "tutorial" else self.tools["level"],
                 "code": f"T{i + 1}",
                 "protected": "",
             }
@@ -244,7 +239,13 @@ class Engine:
             self.skill_damage += amount
         self.fx("hit", target["pos"], amount)
         if self.damage[i] >= B["hp"]:
-            if self.training or self.mode == "lab":
+            if self.exercise == "rescue" and self.demo_until is None:
+                # A dummy demonstration uses the real damage, timer and shield
+                # paths, with no claim that a hospital accepted an event.
+                self.active[i] = (0, self.t + B["challenge"])
+                self.demo_until = self.t + 3
+                self.award(i, "base")
+            elif self.training or self.mode == "lab":
                 self.lesson("threshold")
                 self.fx("practice", target["pos"])
                 self.damage.pop(i)
@@ -404,7 +405,22 @@ class Engine:
         enhanced = bool(bonus or amount != B["attack"]["damage"])
         rate = 1 if enhanced else self.decay(target)
         if target is not None and self.hit(target, amount + bonus, skill=enhanced, rate=rate):
+            if self.exercise == "combo":
+                if not enhanced:
+                    self.combo_target, self.combo = target, 1
+                elif bonus and self.combo == 3 and target == self.combo_target:
+                    self.lesson("combo")
+                else:
+                    self.combo = 0
+            if bonus:
+                self.lesson("empower")
+            if amount > B["attack"]["damage"]:
+                self.lesson("zone")
             if not enhanced:
+                if self.streak_id is not None and self.streak_id != target:
+                    self.lesson("switch")
+                if rate < 1:
+                    self.lesson("decay")
                 self.streak = self.streak + 1 if target == self.streak_id else 1
                 self.streak_id = target
             self.buff.pop("empower", None)
@@ -433,9 +449,17 @@ class Engine:
             self.fx("trail", self.pos, end)
             self.pos, self.path = end, []
         if skill == "sweep":
+            victims = set()
             for i, p in self.targets.items():
                 if geo.distance(self.pos, p["pos"]) <= spec["range"]:
-                    self.hit(i, spec["damage"], skill=True)
+                    if self.hit(i, spec["damage"], skill=True):
+                        victims.add(i)
+            if len(victims) >= 2:
+                self.lesson("sweep")
+            if self.exercise == "combo":
+                self.combo = 2 if self.combo == 1 and self.combo_target in victims else 0
+        if skill == "empower" and self.exercise == "combo":
+            self.combo = 3 if self.combo == 2 else 0
         if "duration" in spec:
             self.buff[skill] = self.t + spec["duration"]
         if not self.tools["infinite"]:
@@ -443,20 +467,33 @@ class Engine:
         self.cd[skill] = self.t + (0 if self.tools["instant"] else spec["cd"])
         self.used[skill] += 1
         self.fx(skill, self.pos)
-        self.lesson(skill)
         return True
 
+    @property
+    def exercise(self):
+        return LESSONS[self.step] if self.mode == "tutorial" else None
+
     def lesson(self, action):
-        if self.mode != "tutorial" or action != LESSONS[self.step]:
-            return
-        self.step += 1
-        self.ep = B["energy"]
-        self.cd = dict.fromkeys(self.cd, 0)
-        self.held = 0
-        if self.step == len(LESSONS):
+        if self.exercise == action:
+            self.lesson_ready = True
+            self.held = 0
+
+    def teach(self, step):
+        if step == len(LESSONS):
             self.practice()
-        elif self.step == 6:
-            self.used["zone"] = 0
+            return
+        # Rebuild only the Core-free drill. A retry must not inherit a swing,
+        # skill cooldown or a practice shield from another exercise.
+        elapsed, sequence, touch, heading = self.t, self.seq, self.touch, self.heading
+        previous = self.streak_id, self.streak
+        self.__init__("tutorial")
+        self.step = step
+        self.t, self.seq, self.touch, self.heading = elapsed, sequence, touch, heading
+        self.dummies()
+        if self.exercise == "switch":
+            self.streak_id, self.streak = previous
+        self.phantom = self.exercise == "phantom"
+        self.lesson_ready = self.exercise == "powers"
 
     def practice(self):
         elapsed = self.t
@@ -553,6 +590,8 @@ class Engine:
             self.held = self.t + 0.55
             return self.attack()
         if action in SKILLS:
+            if self.exercise and action not in LESSON_SKILLS.get(self.exercise, ()):
+                return False
             return self.cast(action, point)
         if action == "tool" and self.mode == "practice" and isinstance(point, str):
             return self.tool(point, value)
@@ -560,11 +599,16 @@ class Engine:
             if action == "skip":
                 self.practice()
                 return True
-            if self.step >= 7 and action == LESSONS[self.step]:
-                if action == "phantom":
-                    self.phantom = True
-                self.lesson(action)
-                return True
+            if value == self.step:
+                if action == "lessonNext" and self.lesson_ready:
+                    self.teach(self.step + 1)
+                    return True
+                if action == "lessonPrev" and self.step:
+                    self.teach(self.step - 1)
+                    return True
+                if action == "retry":
+                    self.teach(self.step)
+                    return True
         return False
 
     def advance(self, until):
@@ -591,6 +635,8 @@ class Engine:
             ends += [self.lock, self.stick_until, B["awakening"]]
             if self.power and self.director:
                 ends += [self.power_at, self.power_at - 3]
+            if self.demo_until:
+                ends.append(self.demo_until)
             ends.extend(deadline for _, deadline in self.active.values())
             now = min(t for t in ends if t > self.t)
             dt = now - self.t
@@ -617,6 +663,7 @@ class Engine:
                 self.walked += geo.distance(before, self.pos)
                 if start != self.pos:
                     self.lesson("move")
+                    self.lesson("phantom")
             self.t = now
             if self.mode in ("exam", "lab") and now >= B["round"]:
                 if self.mode == "lab":
@@ -645,6 +692,12 @@ class Engine:
                 return
             self.effects = [e for e in self.effects if now - e[1] < 1.6]
             self.ep = min(B["energy"], self.ep + dt * B["regen"])
+            if self.exercise == "blink" and self.buff.get("blink", math.inf) <= now:
+                self.lesson("blink")
+            if self.demo_until and self.demo_until <= now:
+                self.resolve(next(iter(self.active)), "assessed")
+                self.demo_until = None
+                self.lesson("rescue")
             self.buff = {k: v for k, v in self.buff.items() if v > now}
             if self.mode == "exam" and not self.phantom and now >= B["awakening"]:
                 self.phantom = True
@@ -715,6 +768,8 @@ class Engine:
             "score": self.score,
             "rank": rank(self.score),
             "step": self.step,
+            "lesson": ({"ready": self.lesson_ready, "name": self.exercise, "combo": self.combo,
+                        "last": self.streak_id} if self.exercise else None),
             "stats": self.director.stats if self.director else {},
             "tools": self.tools,
             "logs": self.logs,

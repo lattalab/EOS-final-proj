@@ -145,3 +145,12 @@
   #panel td,#panel th { font-size:12px; overflow-wrap:anywhere }
   #panel table { table-layout:fixed; width:100% }
 }
+
+.touch #arena[data-mode=tutorial] { grid-template-rows:auto minmax(0,1fr) auto }
+.touch #arena[data-mode=tutorial] #storybar {
+  margin-inline:var(--pad); padding:4px; gap:3px 6px; grid-template-columns:48px 1fr
+}
+.touch #arena[data-mode=tutorial] #storybar .art { height:50px; width:48px }
+.touch #arena[data-mode=tutorial] #storybar .quote div { font-size:13px; min-height:0 }
+.touch #arena[data-mode=tutorial] #storybar nav { grid-column:1/-1; justify-content:center }
+.touch #arena[data-mode=tutorial] #storybar button { padding:3px 5px }

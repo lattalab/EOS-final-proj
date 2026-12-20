@@ -875,3 +875,8 @@ dialog,header,aside,#storybar,#tray { background:linear-gradient(120deg,#211731,
 /* Keep moving sprites and the transparent effects layer off the static map. */
 #floor .actor { filter:none; contain:layout style }
 #floor canvas,#floor #people { isolation:isolate; will-change:transform }
+
+#arena[data-mode=tutorial] { grid-template-rows:auto minmax(0,1fr) auto auto }
+#arena[data-mode=tutorial] #storybar { padding:5px 1.2%; gap:.25em 1em }
+#arena[data-mode=tutorial] #storybar .art { height:94px }
+#arena[data-mode=tutorial] #storybar .quote div { min-height:3em; font-size:16px }
