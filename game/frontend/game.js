@@ -133,6 +133,7 @@ let toastTimer, page = '',
   chapterPending = false;
 const button = (action, label, style = '') => `<button class="${style}" data-do="${action}">${label}</button>`;
 const key = a => keyLabel(prefs.keys[a]);
+const controlLabel = a => a === 'attack' && useTouch(prefs.mode) ? '普攻' : key(a);
 const clock = n => [Math.floor(Math.max(0, n) / 60), Math.floor(Math.max(0, n) % 60)].map(x => String(x).padStart(
   2, '0')).join(':');
 const enabled = () => !!(g && !g.ended && !g.chapter && !g.paused && !panel.open && !
@@ -443,7 +444,7 @@ function transition() {
 function exam() {
   open('實習生考核　·　180 秒', quote(dialogue.opening) +
     '<div class="phases"><b>0 – 150 秒　走廊追擊</b><b>最後 30 秒　幻影覺醒</b></div>' +
-    '<p class="keys">' + actions.map(a => '<kbd>' + key(a) + '</kbd> ' + names[a]).join('　') + '</p><p>' +
+    '<p class="keys">' + actions.map(a => '<kbd>' + controlLabel(a) + '</kbd> ' + names[a]).join('　') + '</p><p>' +
   help() + '</p>' +
     '<h3>選擇一項冥界權能　<small>自動發動 · 不消耗 EP</small></h3><div class="powers">' +
     Object.entries(b.powers).map(([id, spec]) => `<button data-do="power-${id}" ${spec.enabled?'':'disabled'} aria-pressed="${power===id}">
@@ -559,11 +560,11 @@ function lesson() {
   const prompts = [
     mobile ? '拖動左下方搖桿，靠近左邊的假人。' : '在主走廊按右鍵，走向左邊的假人。',
     mobile ? '拖曳右方普攻瞄準，長按連擊。金框標出候選目標。' : `靠近並瞄準金框假人，按 ${key('attack')} 揮刀。每刀只命中一人，出刀鎖定方向，長按逐刀重新瞄準。`,
-    `假人有 100 HP。再按 ${key('attack')} 命中同一 L2 假人，累積 100 傷害觸發危機。`,
+    `假人有 100 HP。再按 ${controlLabel('attack')} 命中同一 L2 假人，累積 100 傷害觸發危機。`,
     `按 ${key('sweep')}，360° 環斬，基礎傷害 30。`,
     `按 ${key('empower')}。下一次有效普攻傷害加倍，八秒內有效。`,
     mobile ? '拖曳閃現，綠色圓圈是有效落點。放開施放，拉回取消。' : `游標移向走廊遠端，按 ${key('blink')} 閃現${prefs.normal?'，再按左鍵確認':''}。可穿牆，落地立即移動，短暫加速逐漸消退。`,
-    `按 ${key('zone')} 開啟領域，普攻加倍，疊加祝福可達三倍，攻速與範圍提升，試試長按 ${key('attack')}。`,
+    `按 ${key('zone')} 開啟領域，普攻加倍，疊加祝福可達三倍，攻速與範圍提升，試試長按 ${controlLabel('attack')}。`,
     '技能消耗 EP，每秒恢復 3。下方按鈕的遮罩顯示冷卻秒數。' + button('lesson-energy', '了解 EP 與 CD'),
     '最後 30 秒能穿牆移動及閃現。' + button('lesson-phantom', '體驗幻影覺醒'),
     '三分鐘內權能自動觸發。危機先計分，15 秒內獲救回滿 HP 並保護 10 秒，逾時收割。每人各計一次。' + button('lesson-finish', '完成，進入自由訓練')
@@ -620,16 +621,17 @@ function sidebar() {
     fragments.delete($('#context'));
     $('#context').innerHTML = g.mode === 'tutorial' ? lesson() : g.mode === 'practice' ? tools() : g.mode ===
       'lab' ? button('practice', '返回假人訓練') : '';
-    $('#abilities').innerHTML = actions.map(a => {
+    // Tutorial steps may advance while a finger still owns a skill button.
+    html('#abilities', actions.map(a => {
       const s = b[a];
       return `<button class="skill" data-do="skill-${a}" title="${names[a]} · CD ${s.cd}s"><kbd>${key(a)}</kbd>
         <i>${a==='attack'?symbols[a]:art(a,names[a])}</i><span>${names[a]}</span><small></small><b></b></button>`;
-    }).join('');
+    }).join(''));
     hover = '';
-    if (useTouch(prefs.mode)) return;
+    const mobile = useTouch(prefs.mode);
     for (const el of $('#abilities').children) {
-      el.onmouseenter = () => hover = el.dataset.do.slice(6);
-      el.onmouseleave = () => hover = '';
+      el.onmouseenter = mobile ? null : () => hover = el.dataset.do.slice(6);
+      el.onmouseleave = mobile ? null : () => hover = '';
     }
   }
 }
@@ -735,12 +737,13 @@ function paint() {
     running: true,
     speed: 1
   };
+  const aim = document.documentElement.classList.contains('touch') ? g.aim : input.aim;
   const controller = {
     visible: !g.chapter,
     from: g.pos,
     to: g.pos,
     move_ms: 0,
-    direction: (g.locked ? g.locked[1][0] < g.locked[0][0] : input.aim[0] < g.pos[0]) ? 'west' : 'east',
+    direction: (g.locked ? g.locked[1][0] < g.locked[0][0] : aim[0] < g.pos[0]) ? 'west' : 'east',
     attack_event_id: last?.[0] || 0,
     attack_at: sim.clock_ms - (g.t - (last?.[1] || 0)) * 1000,
     attack_ms: last ? (last[4][2] + last[4][3]) * 1000 : 1

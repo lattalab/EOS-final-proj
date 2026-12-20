@@ -3,15 +3,21 @@ export function touchControls(input, state, enabled, send, hint) {
   const stick = document.querySelector('#stick');
   const abilities = document.querySelector('#abilities');
   const active = new Map();
-  let vector = [0, 0], direction = [-1, 0], offset = null;
+  let vector = [0, 0], offset = null;
   const touch = () => document.documentElement.classList.contains('touch');
   const owns = name => [...active.values()].some(a => a.name === name);
   function target([x,y]) {
     const {g} = state();
     return [g.pos[0] + x / 1.6, g.pos[1] + y];
   }
-  function aim() {
-    input.aim = target(direction.map(v => v * 12));
+  function attack(a) {
+    if (!enabled()) return;
+    const {pos, aim} = state().g;
+    // Preserve the visible sector on tap and its direction while walking.
+    input.aim = a.offset ? target(a.offset) : aim;
+    a.offset ??= [(aim[0] - pos[0]) * 1.6, aim[1] - pos[1]];
+    send(a.committed ? 'hold' : 'attack', input.aim);
+    a.committed = true;
   }
   function move(e) {
     const a = active.get(e.pointerId);
@@ -24,9 +30,9 @@ export function touchControls(input, state, enabled, send, hint) {
       stick.firstElementChild.style.translate = vector.map(v => v * radius + 'px').join(' ');
       send('stick', vector);
     } else if (a.name === 'attack' && length > 8) {
-      direction = [x / length, y / length];
-      aim();
-      send('hold', input.aim);
+      a.offset = [12 * x / length, 12 * y / length];
+      if (a.committed) attack(a);
+      else send('aim', target(a.offset));
     } else if (a.name === 'blink') {
       const reach = state().b.blink.range;
       offset = length < 12 ? null : [x,y].map(v => v * reach / Math.max(56,length));
@@ -47,9 +53,9 @@ export function touchControls(input, state, enabled, send, hint) {
     active.set(e.pointerId, {name, element:el, x: name === 'stick' ? rect.x + rect.width / 2 : e.clientX,
       y: name === 'stick' ? rect.y + rect.height / 2 : e.clientY});
     if (name === 'attack') {
-      aim();
-      input.held = true;
-      send('attack', input.aim);
+      // Give a drag time to set the first swing. Quick taps fire on release.
+      const a = active.get(e.pointerId);
+      a.timer = setTimeout(() => attack(a), 150);
     } else if (name === 'blink') {
       input.casting = true;
       hint('拖曳閃現 · 拉回起點取消');
@@ -61,14 +67,15 @@ export function touchControls(input, state, enabled, send, hint) {
     const a = active.get(e.pointerId);
     if (!a) return;
     const cast = e.type === 'pointerup' && enabled();
-    if (cast && a.name === 'blink') move(e);
+    if (cast && (a.name === 'blink' || (a.name === 'attack' && !a.committed))) move(e);
     active.delete(e.pointerId);
     if (a.name === 'stick') {
       vector = [0,0];
       stick.firstElementChild.style.translate = '';
       send('stick', vector);
     } else if (a.name === 'attack') {
-      input.held = false;
+      clearTimeout(a.timer);
+      if (cast && !a.committed) attack(a);
       send('release');
     } else if (a.name === 'blink') {
       if (cast && offset) send('blink', target(offset));
@@ -96,7 +103,7 @@ export function touchControls(input, state, enabled, send, hint) {
   setInterval(() => {
     if (!active.size || !enabled()) return;
     if (owns('stick')) send('stick', vector);
-    if (owns('attack')) aim();
+    for (const a of active.values()) if (a.name === 'attack' && a.committed) attack(a);
     if (offset) send('landing', input.destination = target(offset));
   }, 100);
 }

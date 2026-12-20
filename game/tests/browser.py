@@ -48,6 +48,7 @@ class Browser(unittest.TestCase):
                 this.addEventListener('message',e=>{
                   let data=JSON.parse(e.data);
                   if(data.mode) window.state=data;
+                  if(data.locked) window.lastLock=data.locked;
                   if(data.board) window.board=data.board;
                 });
               }
@@ -79,7 +80,8 @@ class Browser(unittest.TestCase):
         if os.getenv("GAME_CAPTURE"):
             directory = ROOT / "game/.test_artifacts"
             directory.mkdir(exist_ok=True)
-            self.page.screenshot(path=directory / f"{name}.png")
+            # Compositing a full PNG on a shared host can outlast the input timeout.
+            self.page.screenshot(path=directory / f"{name}.png", timeout=30000)
 
     def test_real_round(self):
         p = self.page
@@ -187,6 +189,20 @@ class Browser(unittest.TestCase):
         self.assertNotIn(str(seed), p.locator("#panel").inner_text())
         self.click("record-0")
         expect(p.locator("#panel")).to_contain_text("命運召喚")
+        # Reopen the actual completed report on a phone, with a fresh session.
+        storage = p.context.storage_state()
+        phone = self.browser.new_page(viewport={"width":667, "height":375},
+                                      is_mobile=True, has_touch=True,
+                                      storage_state={"cookies":[], "origins":storage["origins"]})
+        phone.goto(self.url)
+        expect(phone.locator("#connection")).to_be_hidden()
+        for action in ("history", "record-0", "hospital"):
+            phone.locator(f'[data-do="{action}"]:visible').first.tap()
+            self.assertTrue(phone.locator("#panel").evaluate("el=>el.scrollWidth<=el.clientWidth"), action)
+        expect(phone.locator(".impact.paired")).to_be_visible()
+        phone.locator(".impact summary").tap()
+        self.assertTrue(phone.locator("#panel").evaluate("el=>el.scrollWidth<=el.clientWidth"))
+        phone.close()
         self.assertFalse(self.errors, self.errors[:3])
 
     def test_hospital_report_handles_missing_samples_and_zero_baselines(self):
@@ -265,13 +281,18 @@ class Browser(unittest.TestCase):
         p = self.page
         cdp = p.context.new_cdp_session(p)
         points = {}
+        origins = {}
 
         def finger(i, selector=None, dx=0, dy=0, cancel=False):
             if cancel:
                 points.clear()
                 kind = "touchCancel"
             elif selector:
-                box = p.locator(selector).bounding_box()
+                # Measure once on contact. Drag distances are relative to that
+                # point, independent of button press effects and layout work.
+                if i not in points:
+                    origins[i] = p.locator(selector).bounding_box()
+                box = origins[i]
                 kind = "touchMove" if i in points else "touchStart"
                 points[i] = dict(id=i, x=box["x"]+box["width"]/2+dx, y=box["y"]+box["height"]/2+dy)
             else:
@@ -288,7 +309,24 @@ class Browser(unittest.TestCase):
             p.set_viewport_size(dict(width=width, height=height))
             self.assertTrue(p.locator("#panel").evaluate("e=>e.scrollWidth<=e.clientWidth"))
             expect(p.locator(".features b")).to_have_count(6)
+            self.assertEqual(self.columns(".features"), 1 if width < 600 else 2)
+            self.assertEqual(self.columns(".architecture"), 1)
         self.click("back")
+        self.click("training")
+        self.click("tutorial")
+        self.wait("state.mode==='tutorial'")
+        expect(p.locator("#context")).to_contain_text("搖桿")
+        attack_button = p.locator(skill("attack")).element_handle()
+        finger(1, "#stick", -35)
+        self.wait("state.step===1")
+        finger(1)
+        expect(p.locator("#context")).to_contain_text("拖曳")
+        self.assertTrue(attack_button.evaluate("el => el.isConnected"))
+        self.click("skip")
+        self.wait("state.mode==='practice'")
+        self.click("menu")
+        self.click("exit")
+        self.wait("state.mode==='menu'")
         self.click("training")
         self.click("practice")
         self.wait("state.mode==='practice'")
@@ -303,11 +341,23 @@ class Browser(unittest.TestCase):
         p.locator('[data-case-actor="T1"]').tap()
         expect(p.locator("#unfollow")).to_be_visible()
         p.locator("#unfollow").tap()
+        aim = p.evaluate("state.aim")
+        p.locator(skill("attack")).tap()
+        self.wait("state.used.attack===1 && !!window.lastLock")
+        self.assertEqual(p.evaluate("lastLock[1]"), aim)
+        self.wait("state.t>=state.cd.attack")
+        finger(1, skill("attack"))
+        finger(1, skill("attack"), -36)
+        finger(1)
+        self.wait("state.used.attack===2")
+        origin, target = p.evaluate("lastLock.slice(0,2)")
+        self.assertEqual(target, [origin[0] - 12 / 1.6, origin[1]])
+        self.wait("state.t>=state.cd.attack")
         finger(1,"#stick",35)
         self.wait("state.pos[0]>18.5")
         finger(2,skill("attack"))
         finger(2,skill("attack"),-30)
-        self.wait("state.used.attack>=2")
+        self.wait("state.used.attack>=4")
         finger(1,cancel=True)
         p.wait_for_timeout(350)
         before = p.evaluate("[state.pos,state.used.attack]")
@@ -362,6 +412,11 @@ class Browser(unittest.TestCase):
         self.snap("mobile-exam")
         self.assertFalse(self.errors,self.errors[:3])
 
+    def columns(self, selector):
+        return self.page.locator(selector).evaluate(
+            "el => new Set([...el.children].map(child => child.offsetLeft)).size"
+        )
+
     def test_controls(self):
         p = self.page
         self.assertTrue(
@@ -382,9 +437,19 @@ class Browser(unittest.TestCase):
         expect(p.locator(".about section")).to_have_count(4)
         expect(p.locator(".features b")).to_have_count(6)
         expect(p.locator(".architecture div")).to_have_count(4)
+        self.assertEqual(self.columns(".features"), 3)
+        self.assertEqual(self.columns(".architecture"), 7)
+        self.assertTrue(p.locator("#panel").evaluate("el => el.scrollWidth <= el.clientWidth"))
+        self.assertEqual(p.locator(".architecture span").all_text_contents(),
+                         ["HTTP / WebSocket", "TCP Socket", "GPIO"])
+        self.assertEqual([title.removeprefix("✦　") for title in p.locator(".features b").all_text_contents()],
+                         ["Priority Scheduling", "Aging & Starvation", "Preemption & Resume",
+                          "Synchronization & Resource Protection", "Multithreading", "Timer & I/O"])
         expect(p.locator(".about")).to_contain_text("三人團隊")
         expect(p.locator(".about")).to_contain_text("個人延伸開發")
+        expect(p.locator(".about")).to_contain_text("並非實際醫療系統")
         self.click("back")
+        expect(p.locator("#panel")).to_be_hidden()
         self.click("training")
         self.click("practice")
         self.wait("state.mode==='practice'")
