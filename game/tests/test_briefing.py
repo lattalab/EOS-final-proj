@@ -19,6 +19,11 @@ class Lessons(unittest.TestCase):
                         self.assertIn(lesson.mode, {"dialogue", "observe", "fast_forward", "time_skip"})
                         if lesson.mode == "dialogue":
                             self.assertTrue(lesson.ready)
+                        if chapter == 3 and index in (2, 3):
+                            self.assertFalse(lesson.ready)
+                            self.assertEqual(lesson.focus["code"], aging)
+                        if chapter == 6 and step["condition"] == "er_departing":
+                            self.assertTrue(lesson.skipping)
                         game.advance(game.t + 201)
                         if lesson.mode == "time_skip":
                             self.assertGreater(lesson.snapshot()["seconds"], 0)
@@ -27,6 +32,18 @@ class Lessons(unittest.TestCase):
                         self.assertEqual(lesson.index, index)
                         state = hospital.state
                         f = lesson.focus
+                        if chapter == 3 and index == 1:
+                            aging = f["code"]
+                        if chapter == 3 and index in (2, 3, 4):
+                            self.assertEqual(f["code"], aging)
+                        if chapter == 4 and step["condition"] == "preempt":
+                            trolley, nurse = f["trolley"], f["nurse"]
+                            self.assertTrue(f["resource"].startswith("CP"))
+                        if chapter == 4 and step["condition"] == "resume":
+                            self.assertEqual(f["trolley"], trolley)
+                            self.assertNotEqual(nurse, f["nurse"])
+                            self.assertTrue(any(t["id"] == f["prior"] and t["status"] == "done"
+                                                and t["nurse"] == f["nurse"] for t in state["tasks"]))
                         if f.get("task"):
                             task = next(t for t in state["tasks"] if t["id"] == f["task"])
                             if task.get("trolley"):

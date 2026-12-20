@@ -100,7 +100,7 @@ export function hospitalPage(s, lights, pending) {
       ' 百分點' : '沒有資源增加') + '　·　搶占反映排程應對，兩者都不能單獨判斷效率。</p>' : ''}
     <h3>負載走勢　<small>0 → 180 秒　${Object.entries(lights).map(([k,v])=>'<span class="'+k+'">● '+v+'</span>').join('　')}</small></h3>
     ${trend('本場',t) || '<p>沒有逐秒取樣資料</p>'}${trend('對照',base)}
-    <h3>病患流動　<small>候診統計僅計入終局一般候診佇列</small></h3>
+    <h3>病患流動　<small>候診統計僅計入終局一般候診隊列</small></h3>
     ${header}
     ${row('離院人數',t.discharged,base?.discharged)}
     ${row('離院量／分',t.discharged == null ? null : t.discharged/3,base && base.discharged/3)}

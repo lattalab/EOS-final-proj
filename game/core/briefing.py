@@ -14,7 +14,8 @@ class Briefing:
         self.elapsed = 0
         self.original = self.urgent = None
         self.beds = {}
-        self.waiting = None
+        self.waiting = self.aging = self.departing = None
+        self.previous_jobs = {}
         self.started = director.h.state["simulation"]["clock_ms"]
 
     @property
@@ -68,6 +69,7 @@ class Briefing:
         found = None
         task = None
         match = False
+        self.focus = {}
         if kind in ("er_full", "er_departing", "er_reassigned", "handoff"):
             beds = {r["location"]: r["patient_id"] for r in s["resources"]
                     if r["location"] in ("ER01", "ER02")}
@@ -77,6 +79,8 @@ class Briefing:
             elif kind == "er_departing":
                 found = next((p for p in people if p["status"] == "bed_reserved"
                               and beds.get(p["location"]) == p["id"]), None)
+                if found:
+                    self.departing = found["id"]
             else:
                 stage = args[0] if args else "er_reserved"
                 slot = next((k for k, v in beds.items()
@@ -115,11 +119,14 @@ class Briefing:
                     r
                     for r in queue
                     if r["level"] == (int(args[0]) if kind == "queue" else 5)
-                    and (kind == "queue" or r["effective_priority"] == int(args[0]))
+                    and (kind == "queue" or (r["effective_priority"] == int(args[0])
+                         and (self.aging is None or self.aging == r["patient_id"])))
                 ),
                 None,
             )
             if row:
+                if kind == "priority":
+                    self.aging = row["patient_id"]
                 found = next(p for p in people if p["id"] == row["patient_id"])
         elif kind == "priority":
             match = len(queue) > 1 and queue[0]["level"] == 2 and queue[-1]["level"] == 5
@@ -196,6 +203,41 @@ class Briefing:
             match = not s["simulation"]["auto_arrivals"] and s["simulation"]["burst_spawned"] >= 12
         elif kind == "recover":
             match = lamp != "RED"
+        # Keep the stopping condition independent of the actor we can already
+        # track while waiting for the next phase of this event.
+        self.ready = bool(match or task or found)
+        chapter = self.director.chapter
+        if not self.ready:
+            if chapter == 3:
+                found = next((p for p in people if p["id"] == self.aging), None)
+            elif chapter == 4:
+                tracked = self.urgent if kind == "task" and args[0] == "site" else self.original
+                task = next((t for t in tasks if t["id"] == tracked), None)
+            elif chapter == 5:
+                found = ambulance
+                self.focus["resource"] = "AMB"
+            elif chapter == 6:
+                if kind == "er_departing":
+                    found = next((p for p in people if p["id"] in self.beds.values()
+                                  and p["status"] == "resuscitating"), None)
+                else:
+                    watch = self.departing if kind == "er_reassigned" else self.waiting
+                    found = next((p for p in people if p["id"] == watch), None)
+            elif chapter == 7:
+                task = next((t for t in tasks if t["kind"] == (args[0] if kind == "task" else "aid")
+                             and t["status"] != "done"), None)
+                if not task:
+                    found = next((p for p in people if p["observation"]["active"]), None)
+            elif chapter in (1, 2):
+                found = next((p for p in people if p["status"] in ("triage","triaging","waiting")), None)
+        if chapter == 4:
+            if kind == "resume" and task and task.get("nurse"):
+                prior = self.previous_jobs.get(task["nurse"])
+                if prior and prior != task["id"]:
+                    self.focus["prior"] = prior
+            for job in tasks:
+                if job["status"] != "done" and job["nurse"] and job["id"] != self.original:
+                    self.previous_jobs[job["nurse"]] = job["id"]
         if found:
             related = [t for t in tasks if t["patient_id"] == found["id"] and t["status"] != "done"]
             task = next((t for t in related if t["kind"] == "transport" and t["status"] != "returning"),
@@ -215,7 +257,7 @@ class Briefing:
                 remaining=task["remaining_ms"],
             )
         if found:
-            if found["status"] == "wait_er":
+            if self.ready and found["status"] == "wait_er":
                 self.waiting = found["id"]
             self.focus.setdefault("resource", found["location"])
             self.focus.update(code=found["code"], stage=found["status"])
@@ -224,7 +266,8 @@ class Briefing:
         if self.director.chapter in (2, 3) and queue:
             codes = {p["id"]: p["code"] for p in people}
             self.focus["queue"] = [f"{codes[r['patient_id']]} P{r['effective_priority']}" for r in queue[:4]]
-        self.ready = bool(match or task or found)
+        if chapter == 6 and kind in ("er_full","er_departing","er_reassigned"):
+            self.focus["beds"] = list(self.beds)
         if not self.ready and self.elapsed >= 200:
             self.error = "這次尚未觀察到指定狀態，可重播或跳過。"
             self.ready = True

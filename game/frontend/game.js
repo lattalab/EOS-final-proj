@@ -814,8 +814,11 @@ function paint() {
       if (name) floor.querySelector('[data-case-actor="' + name + '"]')?.classList.add('reassigned');
     }
   }
-  if (g.chapter && chapterPending !== g.brief.index + '/' + g.brief.ready) {
-    chapterPending = g.brief.index + '/' + g.brief.ready;
+  const focusKey = g.chapter && [g.brief.index, g.brief.ready, g.brief.focus.code,
+    g.brief.focus.task, g.brief.focus.nurse, g.brief.focus.doctor, g.brief.focus.trolley,
+    g.brief.focus.resource].join('/');
+  if (g.chapter && chapterPending !== focusKey) {
+    chapterPending = focusKey;
     selected = highlight(g, board, floor, renderer, prefs.focus);
     $('#unfollow').hidden = !selected;
     $('#unfollow').textContent = '追蹤 ' + selected + '　× 全景';

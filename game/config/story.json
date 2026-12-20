@@ -13,26 +13,26 @@
   {"title":"凡人的優先順序","steps":[
     {"mode":"dialogue","condition":"overview","dialogue":"三間診間都很忙。猜猜下一個會叫到誰？"},
     {"mode":"observe","condition":"queue:5","dialogue":"這位 L5 先到。如果只照先來先看，他會排在前面。"},
-    {"mode":"observe","condition":"queue:2","dialogue":"後來的這位是 L2。看看一般候診佇列裡的實際順序，誰排在前面？"},
-    {"mode":"observe","condition":"priority","dialogue":"候診佇列把較急的排在前面。同順位才比較等待。讓時間快轉，等診間空出來。"},
+    {"mode":"observe","condition":"queue:2","dialogue":"後來的這位是 L2。看看一般候診隊列裡的實際順序，誰排在前面？"},
+    {"mode":"observe","condition":"priority","dialogue":"候診隊列把較急的排在前面。同順位才比較等待。讓時間快轉，等診間空出來。"},
     {"mode":"time_skip","condition":"called","dialogue":"看！後來的 L2 先被叫號了。這就是 Priority Scheduling。"}
   ]},
   {"title":"Starvation 與 Aging","steps":[
-    {"mode":"dialogue","condition":"overview","dialogue":"一直有更急的人來，慢吞吞的隊伍就可能讓人永遠等不到。這叫 Starvation。Aging 會逐步提高久候者的優先權。"},
-    {"mode":"observe","condition":"priority:5","dialogue":"注意這位 L5。記住他的編號，待會兒別認錯人啦。"},
-    {"mode":"time_skip","condition":"priority:4","dialogue":"時間經過……等待累積，Priority 從 5 提升到 4。"},
-    {"mode":"time_skip","condition":"priority:3","dialogue":"又等了一段時間，現在排到 P3 了。這是 Bounded Aging 的上限。"},
-    {"mode":"dialogue","condition":"priority:3","dialogue":"他還是 L5，HP 和傷害倍率也沒變。Aging 最高提升到 P3，能緩解 Starvation，仍可能得等更緊急的病患。"}
+    {"mode":"dialogue","condition":"overview","dialogue":"Priority Scheduling 先照顧更緊急的病患。如果不斷有人插到前面，優先權較低的病患可能一直等不到看診。這種情況稱為 Starvation。"},
+    {"mode":"observe","condition":"priority:5","dialogue":"為了減少這種情況，醫院引入 Aging。等待越久，Scheduler 就會逐步提高病患的優先權。記住這位 L5 病患，現在是 P5。"},
+    {"mode":"time_skip","condition":"priority:4","dialogue":"注意同一位病患，檢傷等級仍是 L5，但隨著等待時間增加，優先權已從 P5 提升到 P4。"},
+    {"mode":"time_skip","condition":"priority:3","dialogue":"又等了一段時間，現在是 P3。優先權提升有上限，這就是 Bounded Aging。"},
+    {"mode":"dialogue","condition":"priority:3","dialogue":"這位病患仍是 L5，遊戲的傷害倍率也沒變。Aging 能降低長期等待的風險，仍無法保證完全避免 Starvation。"}
   ]},
   {"title":"被打斷的任務","steps":[
     {"mode":"dialogue","condition":"overview","dialogue":"護理師正在忙一般任務。先看看負責轉送的護理師，接下來會發生什麼事？"},
     {"mode":"observe","condition":"task:transport:returning","dialogue":"這位正在歸還空推床。先記下任務編號。"},
     {"mode":"observe","condition":"task:site:any","dialogue":"候診區傳來 SOS。Scheduler 會檢查任務進度，找能安全停下工作的護理師。","incident":"bell"},
-    {"mode":"observe","condition":"task:transport:parking_cart","dialogue":"空推床可以先停放。Scheduler 要確定推床能安全停妥，才讓護理師離開。"},
-    {"mode":"observe","condition":"preempt","dialogue":"空推床已安全停放，原任務暫停。Scheduler 保留原任務編號和進度，這就是 Preemption。"},
+    {"mode":"observe","condition":"task:transport:parking_cart","dialogue":"推床上沒有病患，才能先把它停到安全位置。如果推床載著人，護理師就必須先完成轉送，不能把人留在走廊。"},
+    {"mode":"observe","condition":"preempt","dialogue":"看停放點和原任務編號。護理師被調去處理 SOS，空推床仍由原任務保留。這就是 Preemption。"},
     {"mode":"observe","condition":"task:site:arrived","dialogue":"護理師抵達現場，這才開始評估。到場可不等於任務完成。"},
-    {"mode":"observe","condition":"task:site:done","dialogue":"緊急任務已完成。剛才停下的任務呢？看看 Scheduler 有沒有保留它的進度。"},
-    {"mode":"observe","condition":"resume","dialogue":"再看同一個任務編號。Scheduler 恢復先前的進度，接手的護理師可能不同，這就是 Resume。"},
+    {"mode":"observe","condition":"task:site:done","dialogue":"SOS 已完成，原任務重新取得派工資格。Scheduler 會依任務類型的護理師順序，挑選當下能接手的人。"},
+    {"mode":"observe","condition":"resume","dialogue":"看原編號與推床。入口接駁結束的護理師接手了！他從目前位置去停放點取回同一張空推床，繼續歸還。這就是 Resume。"},
     {"mode":"observe","condition":"task:transport:picked_up","dialogue":"換看另一組轉送。載著人的推床可不能隨便停在走廊。安全交接比搶快重要。"}
   ]},
   {"title":"與時間賽跑","steps":[
@@ -50,11 +50,12 @@
     {"mode":"observe","condition":"er_full","dialogue":"兩張急救床都有病患使用。新的 L1 病患也需要急救床，Scheduler 會怎麼安排？"},
     {"mode":"observe","condition":"patient:wait_er","dialogue":"第三位 L1 目前只能等。多人同時需要同一批設備，這就是資源競爭。"},
     {"mode":"observe","condition":"lying","dialogue":"候床者可能還占著推床。護理師交接完成後能去忙別的事，推床卻要等病患離開才能歸還。"},
-    {"mode":"fast_forward","condition":"er_departing","dialogue":"急救完成，留觀床已經預留。但病患還在急救床上，得等護理師接走才會釋出。"},
-    {"mode":"observe","condition":"er_reassigned","dialogue":"原病患離開後，Scheduler 將空出的床位預留給正在候床的病患，避免其他病患同時使用同一張床。這是 Resource Reservation。"},
-    {"mode":"observe","condition":"patient:moving_er","dialogue":"這位病患必須等到床位可以使用後，護理師才能推著他前往急救床。這是 Synchronization 協調資源使用順序的例子。"},
+    {"mode":"time_skip","condition":"er_departing","dialogue":"急救完成，留觀床已經預留。但病患還在急救床上，得等護理師接走才會釋出。"},
+    {"mode":"observe","condition":"er_reassigned","dialogue":"原病患離開後，Scheduler 將空出的床位預留給正在候床的病患，避免其他病患同時使用同一張床。這就是資源保護（Resource Protection）。"},
+    {"mode":"observe","condition":"patient:moving_er","dialogue":"床位已經預留，現在跟著護理師和推床走。即使床上暫時沒有人，其他病患也不能使用它。"},
     {"mode":"observe","condition":"handoff:er_arrived","dialogue":"到床後病患已離開推床，護理師還得完成交接。推床另有歸還流程。"},
-    {"mode":"observe","condition":"handoff:resuscitating","dialogue":"交接完成，病患開始急救。病床由 Scheduler 預留。程式裡的 Mutex 與 Condition Variable 則用來保護共享資料、協調執行緒。"}
+    {"mode":"observe","condition":"handoff:resuscitating","dialogue":"交接完成，病患終於可以開始接受急救了。從床位預留到轉送完成，Scheduler 都必須確保同一份醫療資源不會被重複分配。"},
+    {"mode":"dialogue","condition":"handoff:resuscitating","dialogue":"這就是資源保護的概念。透過協調資源的等待、分配與釋放，醫院才能讓不同任務安全地執行。"}
   ]},
   {"title":"突如其來的危機","steps":[
     {"mode":"dialogue","condition":"overview","dialogue":"下方是留觀病房。安靜不代表可以溜去睡覺……我是說你。"},
@@ -63,7 +64,7 @@
     {"mode":"observe","condition":"review","dialogue":"複診先找主責醫師。等待滿 15 秒可安排合適的代理醫師。人工模式若醫師逾時未接，也能重新派工。","incident":"review"},
     {"mode":"observe","condition":"task:aid:any","dialogue":"病況惡化通報已送出。醫院要另外安排緊急評估。","incident":"crisis"},
     {"mode":"observe","condition":"task:aid:arrived","dialogue":"評估人員到了。通報、抵達和評估完成，是三個不同的時間點。"},
-    {"mode":"observe","condition":"patient:moving_er","dialogue":"確認需要急救，病患正在轉送。其他照護任務仍由排程器處理。"},
+    {"mode":"observe","condition":"patient:moving_er","dialogue":"確認需要急救，病患正在轉送。其他照護任務仍由Scheduler處理。"},
     {"mode":"observe","condition":"patient:resuscitating","dialogue":"急救已開始。轉頭看看一般診間和留觀區，醫院可沒有跟著停下來。"}
   ]},
   {"title":"醫院的極限","steps":[
