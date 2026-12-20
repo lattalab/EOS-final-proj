@@ -103,11 +103,18 @@ def render(power=None):
             page = client.new_page(viewport={"width": 1366, "height": 768})
             errors = []
             page.on("pageerror", lambda exc: errors.append(str(exc)))
-            page.add_init_script("""window.framesSeen = [];
+            page.add_init_script("""window.framesSeen = []; window.delays = [];
             class Observed extends WebSocket {
               constructor(...args) {
                 super(...args);
+                window.connection = this;
                 this.addEventListener('message',e=>{
+                  const g=JSON.parse(e.data);
+                  if(g.id) window.gid=g.id;
+                  if(window.sent && g.aim?.[0]===window.probe) {
+                    delays.push(performance.now()-sent);
+                    window.sent=0;
+                  }
                   window.framesSeen.push([performance.now(),new TextEncoder().encode(e.data).length]);
                 });
               }
@@ -119,14 +126,23 @@ def render(power=None):
             result = page.evaluate("""()=>new Promise(resolve=>{
               let last=performance.now(),start=last,count=0;
               const deltas=[];
+              window.probe=10;
+              const poll=setInterval(()=>{
+                if(window.sent) return;
+                window.sent=performance.now();
+                connection.send(JSON.stringify({id:gid,action:'aim',point:[++window.probe,40]}));
+              },500);
               function sample(t) {
                 if(t>last) deltas.push(t-last);
                 last=t;
                 if(t-start<6000) return requestAnimationFrame(sample);
+                clearInterval(poll);
+                delays.sort((a,b)=>a-b);
                 const packets=framesSeen.filter(r=>r[0]>=start && r[0]<=t);
                 const secs=(t-start)/1000;
                 deltas.sort((a,b)=>a-b);
                 resolve({fps:deltas.length/secs,p95:deltas[Math.floor(.95*deltas.length)],
+                  aimMedianMs:delays[Math.floor(delays.length/2)], maxPacket:Math.max(...packets.map(r=>r[1])),
                   KiB:packets.reduce((sum,r)=>sum+r[1],0)/secs/1024,packets:packets.length/secs});
               }
               requestAnimationFrame(sample);

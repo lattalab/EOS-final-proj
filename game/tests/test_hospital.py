@@ -186,6 +186,9 @@ class CoreIntegration(unittest.TestCase):
         s.start("exam", seed=43, power="summon")
         plan = list(s.game.director.plan)
         initial = s.hospital.state["patients"]
+        def attributes(rows):
+            return [(p["id"], p["initial_level"], p["level"], p["status"], p["location"],
+                     p["needs_bed"], p["ambulance"]) for p in rows]
         s.last -= 181
         s.tick()
         self.assertTrue(s.game.ended)
@@ -193,11 +196,14 @@ class CoreIntegration(unittest.TestCase):
         self.assertIsNotNone(s.hospital.process.poll())
         self.assertIsNone(s.replay)
         frozen = json.dumps(s.game.snapshot())
+        s.replay_batch = 0  # Compare both runs at exactly t=0.
         s.tick()
+        s.replay_batch = 2
         control = s.replay
         self.assertIsNone(control.power)
         self.assertEqual(control.director.plan, plan)
         self.assertEqual(len(control.director.h.state["patients"]), len(initial))
+        self.assertEqual(attributes(control.director.h.state["patients"]), attributes(initial))
         for _ in range(90):
             s.tick()
         self.assertIsNone(s.replay)
@@ -206,6 +212,7 @@ class CoreIntegration(unittest.TestCase):
         self.assertEqual(control.used["attack"], 0)
         self.assertEqual(control.triggers, 0)
         self.assertEqual(s.comparison["ambulance"], 4)
+        self.assertEqual(s.comparison["arrivals"], 40)
         self.assertEqual(sum(s.comparison["duration"].values()), 180)
         self.assertLessEqual(s.comparison["meanLoad"], s.comparison["peak"])
         self.assertEqual(frozen, json.dumps(s.game.snapshot()))

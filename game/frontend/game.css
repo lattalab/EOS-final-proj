@@ -871,3 +871,7 @@ dialog,header,aside,#storybar,#tray { background:linear-gradient(120deg,#211731,
 .credits>div { border-left:2px solid #ad77d0; padding-left:1em }
 .touch .credits { grid-template-columns:1fr }
 @media(max-width:600px) { .credits { grid-template-columns:1fr } }
+
+/* Keep moving sprites and the transparent effects layer off the static map. */
+#floor .actor { filter:none; contain:layout style }
+#floor canvas,#floor #people { isolation:isolate; will-change:transform }

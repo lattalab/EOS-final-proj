@@ -667,7 +667,7 @@ function hud() {
   arena.classList.toggle('phantom', g.phantom);
   const load = board?.resource_load;
   $('#led').className = (load?.state || 'idle') + (g.chapter === 8 ? ' lit' : '');
-  $('#load').textContent = load ? `${lights[load.state]} · ${board.patients.length} 人` : '訓練模式';
+  setText($('#load'), load ? `${lights[load.state]} · ${board.patients.length} 人` : '訓練模式');
   const q = board?.queue || [];
   const p = board?.patients.find(p => p.code === selected);
   const row = q.find(r => r.patient_id === p?.id) || q[0];
@@ -746,7 +746,7 @@ function paint() {
     attack_at: sim.clock_ms - (g.t - (last?.[1] || 0)) * 1000,
     attack_ms: last ? (last[4][2] + last[4][3]) * 1000 : 1
   };
-  const dummies = board ? [] : Object.values(g.targets).map(t => ({
+  const dummies = () => Object.values(g.targets).map(t => ({
     code: t.code,
     id: t.code,
     location: 'A',
@@ -754,7 +754,7 @@ function paint() {
     simulated: true,
     posture: 'standing'
   }));
-  const body = $('.grim-reaper');
+  const body = floor.querySelector('.grim-reaper');
   const paused = g.paused || !!g.brief?.ready;
   const dummyKey = g.mode + '-' + g.tools.count;
   if ((!board && floor.dataset.dummies !== dummyKey) || board !== prevBoard || (!body && !g.chapter) || (last &&
@@ -767,7 +767,7 @@ function paint() {
     }
     renderer.update({
       staff: [],
-      patients: dummies,
+      patients: board ? board.patients : dummies(),
       tasks: [],
       trolleys: [],
       corridor_bays: [22, 58, 73].map((x, i) => ({
@@ -786,8 +786,8 @@ function paint() {
     });
   } else if (body && !g.chapter) {
     if (prevBoard) Object.assign(prevBoard.controller, controller);
-    body.style.left = g.pos[0] + '%';
-    body.style.top = g.pos[1] + '%';
+    if (body.style.left !== g.pos[0] + '%') body.style.left = g.pos[0] + '%';
+    if (body.style.top !== g.pos[1] + '%') body.style.top = g.pos[1] + '%';
     if (body.dataset.direction !== controller.direction) body.dataset.direction = controller.direction;
   }
   if (selected && !renderer.casePosition(selected)) select('');

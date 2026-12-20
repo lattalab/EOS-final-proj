@@ -265,7 +265,14 @@ class Stream:
             if changed:
                 self.version = (s.id, g.director.version)
                 data["board"] = board(s.hospital.state)
-            interval = .15 if g.paused or (g.brief and g.brief.ready) else .04
+            if g.paused or (g.brief and g.brief.ready):
+                interval = .15
+            elif g.chapter or g.swing or g.path or g.stick_until > g.t or g.held > g.t:
+                interval = .04
+            else:
+                # NPC interpolation runs on the client between 250 ms Core ticks.
+                # Input still wakes the loop immediately.
+                interval = min(.125, .25 - g.t % .25)
         return json.dumps(data, ensure_ascii=False, separators=(",", ":")), interval
 
 
@@ -344,7 +351,7 @@ async def play(ws, player):
                 break
             player.activity = time.monotonic()
             messages.append(message)
-            deadline = min(deadline, player.activity + .04)
+            deadline = min(deadline, player.activity + .012)
             pending = asyncio.create_task(ws.receive())
     finally:
         pending.cancel()

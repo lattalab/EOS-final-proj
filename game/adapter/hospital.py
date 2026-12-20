@@ -182,6 +182,21 @@ def waiting(state):
     )
 
 
+# Only project fields consumed by the original floor renderer and the game HUD.
+# Keep complete route segments, including parked trolley and resume checkpoints.
+TASK_FIELDS = """id kind status nurse patient patient_id location trolley destination
+    approach approach_ms empty_leg_ms cart_approach cart_origin loaded_path from_return origin
+    origin_elapsed origin_trolley reuse_trolley reception redirect handoff return_only
+    parking_path parking_ms parking_simulated safe_at fetch_at route_at route_elapsed
+    route_simulated arrival_at arrival_simulated return_at return_simulated preempted_task""".split()
+STAFF_FIELDS = """id kind status location duty movement stop_position checkpoint_position
+    checkpoint return_movement return_trolley""".split()
+
+
+def fields(record, keys):
+    return {k: record[k] for k in keys if k in record}
+
+
 def board(s):
     """Project only renderer data. Never expose owners, sessions or secrets."""
     data = {
@@ -189,16 +204,16 @@ def board(s):
         for k in (
             "clock_ms",
             "walk_ms",
-            "simulation",
             "corridor_bays",
             "trolleys",
             "ambulance_arrivals",
             "resource_load",
-            "presentation",
         )
     }
-    data["tasks"] = [t for t in s["tasks"] if t["status"] != "done"]
-    data["staff"] = [{k: v for k, v in m.items() if k != "control_owner"} for m in s["staff"]]
+    data["simulation"] = fields(s["simulation"], ("clock_ms", "speed", "running"))
+    data["presentation"] = fields(s["presentation"], ("stage",))
+    data["tasks"] = [fields(t, TASK_FIELDS) for t in s["tasks"] if t["status"] != "done"]
+    data["staff"] = [fields(m, STAFF_FIELDS) for m in s["staff"]]
     data["patients"] = [
         {
             k: p[k]
@@ -216,6 +231,8 @@ def board(s):
                 "previous_movements",
                 "simulated",
                 "needs_er",
+                "waiting_for_stretcher",
+                "emergency_state",
                 "aging_count",
                 "wait_seconds",
                 "trolley",
@@ -225,5 +242,8 @@ def board(s):
         for p in s["patients"]
         if p["status"] != "discharged"
     ]
-    data["queue"] = s["clinic_schedule"]["queues"]["general"]
+    data["queue"] = [
+        fields(r, ("patient_id", "level", "effective_priority", "wait_seconds", "aging_boost"))
+        for r in s["clinic_schedule"]["queues"]["general"]
+    ]
     return data
