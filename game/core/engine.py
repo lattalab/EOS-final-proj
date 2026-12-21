@@ -434,7 +434,13 @@ class Engine:
                 geo.mix(origin, aim, min(1, reach / max(geo.distance(origin, aim), 1e-8))), reason,
             )
 
+    def lesson_allows(self, skill):
+        return not self.exercise or skill in LESSON_SKILLS.get(self.exercise, ())
+
     def cast(self, skill, target):
+        # Desktop, quick cast and confirmed touch landings all enter here.
+        if not self.lesson_allows(skill):
+            return False
         spec = B[skill]
         cost = spec["cost"] * (S["discount"] if "discount" in self.buff else 1)
         if self.cd[skill] > self.t or self.ep < cost:
@@ -590,8 +596,6 @@ class Engine:
             self.held = self.t + 0.55
             return self.attack()
         if action in SKILLS:
-            if self.exercise and action not in LESSON_SKILLS.get(self.exercise, ()):
-                return False
             return self.cast(action, point)
         if action == "tool" and self.mode == "practice" and isinstance(point, str):
             return self.tool(point, value)
@@ -750,7 +754,7 @@ class Engine:
             "heading": bool(self.heading),
             "landing": landing,
             "landingAim": self.blink_aim,
-            "canBlink": bool(landing and geo.distance(self.pos, landing) >= .01
+            "canBlink": bool(landing and self.lesson_allows("blink") and geo.distance(self.pos, landing) >= .01
                              and self.t >= self.cd["blink"] and self.ep >= B["blink"]["cost"] *
                              (S["discount"] if "discount" in self.buff else 1)),
             "aim": self.aim,

@@ -30,7 +30,7 @@ class Browser(unittest.TestCase):
         self.browser = self.pw.chromium.launch()
         self.addCleanup(self.browser.close)
         self.url = "http://" + url
-        mobile = self._testMethodName == "test_touch"
+        mobile = self._testMethodName.startswith("test_touch")
         self.page = p = self.browser.new_page(
             viewport={"width": 844, "height": 390} if mobile else {"width": 1366, "height": 768},
             has_touch=mobile, is_mobile=mobile,
@@ -286,7 +286,7 @@ class Browser(unittest.TestCase):
         b.close()
         self.assertFalse(self.errors,self.errors[:3])
 
-    def test_touch(self):
+    def touch_driver(self):
         p = self.page
         cdp = p.context.new_cdp_session(p)
         points = {}
@@ -312,6 +312,11 @@ class Browser(unittest.TestCase):
         def skill(name):
             return f'[data-do="skill-{name}"]'
 
+        return finger, skill
+
+    def test_touch(self):
+        p = self.page
+        finger, skill = self.touch_driver()
         self.snap("mobile-menu")
         self.click("about")
         for width, height in ((844,390), (390,844), (667,375)):
@@ -579,7 +584,23 @@ class Browser(unittest.TestCase):
         self.assertFalse(self.errors, self.errors[:3])
 
     def test_guided_combat(self):
+        self.guided_combat(False)
+
+    def test_touch_guided_combat(self):
+        self.guided_combat(True)
+
+    def guided_combat(self, mobile):
         p = self.page
+        if mobile:
+            finger, skill = self.touch_driver()
+            p.set_viewport_size(dict(width=667, height=375))
+
+        def use(action):
+            if mobile:
+                p.locator(skill(action)).tap()
+            else:
+                p.keyboard.press(dict(attack="Space", sweep="q", empower="w", blink="e", zone="r")[action])
+
         self.click("training")
         self.click("tutorial")
         self.wait("state.mode==='tutorial'")
@@ -594,9 +615,10 @@ class Browser(unittest.TestCase):
 
         def swing(x=20):
             self.wait("state.t>=state.cd.attack")
-            point(x)
+            if not mobile:
+                point(x)
             hits = p.evaluate("state.hits")
-            p.keyboard.press("Space")
+            use("attack")
             self.wait(f"state.hits>{hits}")
 
         def proceed():
@@ -606,7 +628,12 @@ class Browser(unittest.TestCase):
             self.click("lesson-lessonNext")
             self.wait(f"state.step==={step+1}" if step < 12 else "state.mode==='practice'")
 
-        point(14, move=True)
+        if mobile:
+            finger(1, "#stick", -35)
+            self.wait("state.lesson.ready && state.touch")
+            finger(1)
+        else:
+            point(14, move=True)
         proceed()
         swing()
         proceed()
@@ -617,28 +644,41 @@ class Browser(unittest.TestCase):
         expect(p.locator("#controls")).to_contain_text("×0.9")
         swing()
         proceed()
+        if mobile:
+            self.wait("state.preview===2")
+            finger(1, "#stick", -35)
+            self.wait("state.preview===1")
+            finger(1)
         swing(12)
+        self.assertEqual(p.evaluate("state.damage[1]"), 25)
         proceed()
-        p.keyboard.press("q")
+        use("sweep")
         proceed()
-        p.keyboard.press("w")
+        use("empower")
         swing()
         proceed()
-        point(18,31)
-        p.keyboard.press("e")
+        if mobile:
+            finger(1, skill("blink"))
+            finger(1, skill("blink"), 0, -60)
+            self.wait("state.canBlink && state.landing[1]<42")
+            finger(1)
+        else:
+            point(18,31)
+            use("blink")
         expect(p.locator("#energy")).to_contain_text("幽冥加速")
         expect(p.locator("#energy")).to_contain_text("閃現疲勞")
         proceed()
-        p.keyboard.press("r")
+        use("zone")
         swing()
         proceed()
         swing()
-        p.keyboard.press("q")
-        p.keyboard.press("w")
+        use("sweep")
+        use("empower")
         swing()
+        expect(p.locator("#storybar")).to_contain_text("105")
         proceed()
-        p.keyboard.press("r")
-        p.keyboard.press("w")
+        use("zone")
+        use("empower")
         swing()
         swing()
         self.wait("!!state.active[2]")
@@ -646,7 +686,12 @@ class Browser(unittest.TestCase):
         expect(p.locator("#storybar")).to_contain_text("25 秒")
         proceed()
         proceed()
-        point(18, 30, move=True)
+        if mobile:
+            finger(1, "#stick", 0, -35)
+            self.wait("state.phantom && state.pos[1]<42")
+            finger(1)
+        else:
+            point(18, 30, move=True)
         proceed()
         self.assertFalse(self.errors, self.errors[:3])
 

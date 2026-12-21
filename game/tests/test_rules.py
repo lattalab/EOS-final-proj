@@ -555,6 +555,22 @@ class Rules(unittest.TestCase):
             ["D", "D", "C", "C", "B", "A", "S", "S", "SS"],
         )
 
+    def test_tutorial_blink_routes_share_lesson_limits(self):
+        g = Engine("tutorial")
+        g.input("touch", value=True)
+        g.input("stick", [0, -1])
+        g.input("stick", [0, 0])
+        g.input("landing", [18, 31])
+        self.assertFalse(g.snapshot()["canBlink"])
+        self.assertFalse(g.input("confirmBlink", [18, 31]))
+        self.assertFalse(g.input("quickBlink"))
+        self.assertFalse(g.input("blink", [18, 31]))
+        self.assertEqual((g.ep, g.used["blink"], g.pos), (100, 0, (18, 49)))
+        g.input("skip")
+        g.input("landing", [18, 31])
+        self.assertTrue(g.snapshot()["canBlink"])
+        self.assertTrue(g.input("confirmBlink", [18, 31]))
+
     def test_tutorial_and_isolation(self):
         g = Engine("tutorial")
         def advance_lesson():

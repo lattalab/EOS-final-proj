@@ -61,7 +61,7 @@ E 落地後可立即移動及攻擊。第一秒移速 150%，接著半秒線性�
 ## 遊戲模式
 
 - **開始考核**先選一種自動發動的權能。開局先模擬 80 秒醫院運作，補足 15 名在院病患後才開始倒數。靠近合法目標，長按普攻可逐刀重新選人。HP 歸零即請求緊急評估，任務成立後 15 秒內未完成可獲得收割獎勵。最後 30 秒解除移動牆壁限制。結束動畫約五秒，死神表現顯示命中率、不同命中人數、實際技能傷害占比、技能次數及步行和閃現距離。切換醫院表現可看同種子對照。正式局結束後，系統會在本機用同一種子重跑無干擾的醫院。對照完成時會自動更新畫面和歷史成績。若提前離開、重開或模擬失敗，仍可查看單場統計。
-- **冥界訓練場**提供大王帶領的十三步操作練習與不限時假人練習。完成指定操作後按下一步，可返回、重練或跳過。救援示範使用假人，不占醫院名額。可跳過教學、調整假人分級、EP、技能 CD與覺醒。權能實測另外啟動獨立醫院，三分鐘後回到假人練習，可提前返回。訓練不保存成績。
+- **冥界訓練場**提供大王帶領的十三步操作練習與不限時假人練習。完成指定操作後按下一步，可返回、重練或跳過。救援示範使用假人，不占醫院名額。可跳過教學、調整假人分級、EP、技能 CD 與覺醒。權能實測另外啟動獨立醫院，三分鐘後回到假人練習，可提前返回。訓練不保存成績。
 - **死神大王的簡報**有八章，台詞及完成條件可在 `game/config/story.json` 修改。預設由玩家逐步前進。點擊下方對話框可立即讀完本句。純等待步驟會在背景推進醫院模擬，到達指定條件後停住。可選章、重播、跳過、切換 1×、2×、4× 或自動播放。上一步及重播會從原情境重新模擬。原始九場展示仍可由 EOS Dashboard 進入。
 - **歷史成績**保存最近 100 局及個人最佳。**遊戲設定**提供改鍵、音效、施法、HUD 和特效選項。成績及設定存在瀏覽器 localStorage，不同瀏覽器、主機名稱或連接埠各自獨立。
 - **關於專題**介紹原始 EOS Scheduler 與遊戲層的分工。
@@ -154,7 +154,7 @@ python -m game.tests.profile_round --render summon
 python -m game.tests.profile_round --render summon --touch
 ```
 
-瀏覽器測試會啟動獨立服務，包含一次真實 180 秒考核。Linux 缺少瀏覽器系統函式庫時可使用 Playwright 的 `install-deps chromium`。遊戲本身不需要 Playwright。
+瀏覽器測試會啟動獨立服務，以鍵鼠和 Chromium 觸控模擬走完十三步教學，另含一次真實 180 秒考核及同 Seed 對照。Linux 缺少瀏覽器系統函式庫時可使用 Playwright 的 `install-deps chromium`。遊戲本身不需要 Playwright。
 
 原始專題回歸測試依照 EOS README 執行。測試會建立自己的模擬情境，請勿對正在展示的服務執行重設。
 
@@ -162,7 +162,7 @@ python -m game.tests.profile_round --render summon --touch
 python -m pip install -r server/requirements.txt
 make -C rpi
 python -m unittest discover -s tests -v
-python tests/run_browser.py browser_presentation.py browser_controller.py browser_players.py browser_views.py
+python tests/run_browser.py
 ```
 
 ## 已知限制
