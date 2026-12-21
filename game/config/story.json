@@ -32,7 +32,7 @@
     {"mode":"observe","condition":"preempt","dialogue":"看停放點和原任務編號。護理師被調去處理 SOS，空推床仍由原任務保留。這就是 Preemption。"},
     {"mode":"observe","condition":"task:site:arrived","dialogue":"護理師抵達現場，這才開始評估。到場可不等於任務完成。"},
     {"mode":"observe","condition":"task:site:done","dialogue":"SOS 已完成，原任務重新取得派工資格。Scheduler 會依任務類型的護理師順序，挑選當下能接手的人。"},
-    {"mode":"observe","condition":"resume","dialogue":"看原編號與推床。入口接駁結束的護理師接手了！他從目前位置去停放點取回同一張空推床，繼續歸還。這就是 Resume。"},
+    {"mode":"observe","condition":"resume","dialogue":"看原編號與推床。入口接駁結束的護理師接手了！他從目前位置去停放點取回同一張空推床，繼續歸還。"},
     {"mode":"observe","condition":"task:transport:picked_up","dialogue":"換看另一組轉送。載著人的推床可不能隨便停在走廊。安全交接比搶快重要。"}
   ]},
   {"title":"與時間賽跑","steps":[

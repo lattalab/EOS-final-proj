@@ -170,12 +170,28 @@ function send(action, point, value) {
   }));
 }
 
-function select(code) {
-  if (panel.open || !g) return;
+function showCase(code, marker, links, follow) {
   selected = code;
-  renderer.setCase(code, new Set([code]), code ? 'follow' : 'overview');
+  renderer.setCase(marker, links, follow && code ? 'follow' : 'overview');
   $('#unfollow').hidden = !code;
   $('#unfollow').textContent = '追蹤 ' + code + '　× 全景';
+}
+
+function briefingFocus(manual) {
+  const {actor, links} = highlight(g, board, floor, renderer);
+  // The floor renderer needs a marker even when the camera stays at overview.
+  if (g.chapter === 1) {
+    if (manual) links.add(manual);
+    showCase(manual, manual || actor, links, true);
+  } else {
+    showCase(actor, actor, links, prefs.focus);
+  }
+}
+
+function select(code) {
+  if (panel.open || !g) return;
+  if (g.chapter === 1) return briefingFocus(code);
+  showCase(code, code, new Set([code]), true);
 }
 
 function open(title, html, type = 'other') {
@@ -855,9 +871,7 @@ function paint() {
     g.brief.focus.resource].join('/');
   if (g.chapter && chapterPending !== focusKey) {
     chapterPending = focusKey;
-    selected = highlight(g, board, floor, renderer, prefs.focus);
-    $('#unfollow').hidden = !selected;
-    $('#unfollow').textContent = '追蹤 ' + selected + '　× 全景';
+    briefingFocus(selected);
   }
   let shaken = false;
   if (lastFx >= (g.logs[0]?.[0] || 0) && lastFx >= (g.effects.at(-1)?.[0] || 0)) return;

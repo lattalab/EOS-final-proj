@@ -720,6 +720,29 @@ class Browser(unittest.TestCase):
             self.click("next")
             self.wait("state.brief.index===1 && state.brief.ready")
             self.assertFalse(p.evaluate("state.brief.error"))
+            if i == 1:
+                viewport = p.locator("#viewport")
+                overview = "!document.querySelector('#floor').style.transform"
+                expect(p.locator("#unfollow")).to_be_hidden()
+                self.assertTrue(p.evaluate(overview))
+                code = p.evaluate("state.brief.focus.code")
+                actor = p.locator(f'[data-case-actor="{code}"]:visible')
+                self.assertTrue(actor.evaluate("el=>el.classList.contains('case-highlight')"))
+                actor.click()
+                expect(p.locator("#unfollow")).to_contain_text(code)
+                self.click("next")
+                self.wait("state.brief.index===2 && state.brief.ready")
+                expect(p.locator("#unfollow")).to_contain_text(code)
+                self.assertTrue(viewport.evaluate("el=>el.classList.contains('case-zoom')"))
+                self.click("overview")
+                self.wait(overview)
+                p.select_option("#speed", "4")
+                for page in range(3, 9):
+                    self.click("next")
+                    self.wait(f"state.brief.index==={page} && state.brief.ready", 20000)
+                    self.assertFalse(p.evaluate("state.brief.error"))
+                    self.assertTrue(p.evaluate(overview))
+                    expect(p.locator("#unfollow")).to_be_hidden()
             if i == 3:
                 self.snap("story")
                 self.assertTrue(p.evaluate("!!state.brief.focus.code"))
@@ -744,6 +767,14 @@ class Browser(unittest.TestCase):
                 self.assertEqual(p.evaluate("state.brief.index"), 2)
                 self.click("auto")
                 self.click("auto")
+            if i == 4:
+                p.select_option("#speed", "4")
+                for page in range(2, 8):
+                    self.click("next")
+                    self.wait(f"state.brief.index==={page} && state.brief.ready")
+                box.click()
+                expect(box).to_have_text("看原編號與推床。入口接駁結束的護理師接手了！他從目前位置去停放點取回同一張空推床，繼續歸還。")
+                expect(p.locator("#unfollow")).to_be_visible()
             if i == 8:
                 self.click("prev")
                 self.wait("state.brief.index===0")

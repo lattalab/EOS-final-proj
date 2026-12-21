@@ -57,7 +57,7 @@ export function lessonHTML(g, chapters, speed, button, quote, auto) {
   };
 }
 
-export function highlight(g, board, floor, renderer, follow) {
+export function highlight(g, board, floor, renderer) {
   const f = g.brief.focus;
   const task = board.tasks.find(t => t.id === f.task);
   const people = [f.code, f.nurse, f.doctor, f.trolley, task?.nurse, task?.patient, task?.trolley].filter(Boolean);
@@ -65,12 +65,11 @@ export function highlight(g, board, floor, renderer, follow) {
   if (original && original !== task) people.push(...[original.nurse, original.trolley].filter(Boolean));
   const actor = g.chapter !== 8 && g.brief.index && people.find(id => renderer.casePosition(id)) || '';
   const links = new Set([...people, ...(f.beds || []), f.resource, task?.destination, task?.location].filter(Boolean));
-  renderer.setCase(actor, links, follow && actor ? 'follow' : 'overview');
   for (const el of floor.querySelectorAll('[data-slot]')) {
     el.classList.toggle('lit', links.has(el.dataset.slot));
   }
   document.querySelector('#led').classList.toggle('lit', g.chapter === 8);
-  return actor;
+  return {actor, links};
 }
 
 // The two endpoints belong to the same active Core task. Only real route
