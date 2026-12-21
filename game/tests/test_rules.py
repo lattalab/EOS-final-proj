@@ -260,6 +260,7 @@ class Rules(unittest.TestCase):
         self.assertEqual(g.damage[2], 24)
         g.advance(0.15)
         self.assertEqual(g.damage[1], 84)
+        self.assertEqual((g.total_damage, g.skill_damage), (108,108))
         self.assertNotIn("empower", g.buff)
         self.assertEqual((g.lock, g.cd["attack"]), (0.35, 0.4))
         g.advance(8)
@@ -488,6 +489,41 @@ class Rules(unittest.TestCase):
                 self.assertAlmostEqual(distance((46,49),g.pos), factor*speed*62/5)
             self.assertAlmostEqual(g.walked, distance((46,49),g.pos))
             self.assertAlmostEqual(g.blinked, 6.4)
+
+    def test_rescue_shield_crosses_awakening_and_blocks_all_damage(self):
+        g = Engine("exam")
+        g.advance(149)
+        g.targets = {1: dict(code="T1", level=4, protected="", pos=(50,49))}
+        g.points[1] = dict(code="T1", level=4, base=25, bonus=0)
+        g.active[1] = (12, 155)
+        g.resolve(1, "assessed")
+        g.input("touch", value=True)
+        g.input("empower")
+        g.input("zone")
+        g.advance(150)
+        self.assertTrue(g.phantom)
+        self.assertEqual(g.shields[1], 174)
+        g.paused = True
+        g.advance(176)
+        self.assertEqual(g.t, 150)
+        g.paused = False
+        g.input("attack")
+        g.input("release")
+        g.input("sweep")
+        g.advance(150.5)
+        self.assertFalse(g.damage)
+        self.assertIn("empower", g.buff)
+        g.advance(173.99)
+        self.assertIsNone(g.candidate())
+        g.advance(174)
+        self.assertEqual(g.candidate(), 1)
+        g.input("attack")
+        g.advance(180)
+        stats = g.snapshot()["performance"]
+        self.assertEqual(stats["unique"], 1)
+        self.assertEqual(stats["damage"], 25)
+        self.assertFalse(g.hit(1, 100))
+        self.assertEqual(stats, g.snapshot()["performance"])
 
     def test_final_phase_and_freeze(self):
         g = Engine("exam")
