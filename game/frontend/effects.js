@@ -108,7 +108,7 @@ export function overlay(floor) {
   return (g, b, settings, input, hover, board) => {
     // Paint stationary aim and HP once per Core update, independently of rAF.
     const animated = g.effects.length || g.path.length || g.phantom || g.buff.zone || g.buff.empower;
-    const key = animated ? '' : [g.id,g.mode,g.pos,g.aim,g.preview,g.touch,g.locked,g.canBlink,g.landing,input.destination,input.aim,input.casting,hover,settings.range,
+    const key = animated || Object.keys(g.shields).length || Object.keys(g.active).length ? '' : [g.id,g.mode,g.pos,g.aim,g.preview,g.decay,g.touch,g.locked,g.deferred,g.canBlink,g.landing,input.destination,input.aim,input.casting,hover,settings.range,
       g.brief?.index,g.brief?.ready,g.tools.count,g.tools.level,board ? '' : JSON.stringify(g.damage)].join('|');
     if (key && key === previous && board === lastBoard) return;
     previous = key;
@@ -171,21 +171,22 @@ export function overlay(floor) {
     for (const [i, target] of Object.entries(g.targets)) {
       const hp = Math.max(0, b.hp - (g.damage[i] || 0));
       const [x, y] = xy(target.pos);
-      if (target.protected && !g.active[i]) text(target.pos, '◇ ' + target.protected, '#c9c3e8', 60);
+      const waiting = g.deferred.includes(Number(i));
       c.fillStyle = '#211328ed';
       c.fillRect(x - 29, y - 54, 58, 10);
-      c.fillStyle = g.active[i] ? '#ff4c65' : target.protected ? '#aba3bf' : '#70efc2';
+      c.fillStyle = g.active[i] ? '#ff4c65' : target.protected || waiting || g.shields[i] > g.t ? '#aba3bf' : '#70efc2';
       c.fillRect(x - 27, y - 52, 54 * hp / b.hp, 6);
       c.fillStyle = '#211328';
       for (let n = 1; n < 4; n++) c.fillRect(x - 27 + 13.5 * n, y - 52, 2, 6);
-      if (g.active[i]) text(target.pos, 'SOS ' + Math.ceil(g.active[i][1] - g.t) + 's', '#ff778f', 61);
-      else if (g.shields[i] > g.t) text(target.pos, '◇ ' + Math.ceil(g.shields[i] - g.t), '#88ffe8', 61);
+      if (g.active[i]) text(target.pos, 'SOS 評估 ' + Math.ceil(g.active[i][1] - g.t) + 's', '#ff778f', 61);
+      else if (g.shields[i] > g.t) text(target.pos, '保護 ' + Math.ceil(g.shields[i] - g.t) + 's', '#88ffe8', 61);
+      else if (waiting || target.protected) text(target.pos, waiting ? '等待交接' : '◇ ' + target.protected, '#c9c3e8', 60);
       else if (g.damage[i]) text(target.pos, 'L' + target.level + ' · ' + hp, '#ffd6f3', 59);
     }
     const predicted = g.targets[g.preview];
     if (predicted && !input.casting && (g.touch || !hover || hover === 'attack')) {
       ring(predicted.pos, 4, '#ffda83');
-      text(predicted.pos, (g.touch && g.locked ? '鎖定 ' : '▼ ') + predicted.code, '#ffe27a', 90);
+      text(predicted.pos, (g.touch && g.locked ? '鎖定 ' : '▼ ') + predicted.code + (g.decay < 1 ? ' ×' + g.decay : ''), '#ffe27a', 90);
     }
     for (const [, time, kind, pos, val] of g.effects) {
       const a = g.t - time;

@@ -14,6 +14,8 @@ const counters = rows => '<div class="counters">' + rows.map(([k, v]) =>
 
 export function performancePage(s, b, best, dialogue) {
   const points = Object.values(s.points);
+  const perf = s.performance;
+  const share = perf?.damage ? (100 * perf.skill / perf.damage).toFixed(1) + '%' : '—';
   const count = name => s.outcomes.filter(row => row[2] === name).length;
   const rank = s.rank[0];
   const line = dialogue.rank[rank];
@@ -24,6 +26,9 @@ export function performancePage(s, b, best, dialogue) {
     </section></div>
     ${counters([['普攻命中率',s.used.attack && s.hits!=null?Math.round(s.hits*100/s.used.attack)+'%':'—'],
       ['危機',s.outcomes.length],['靈魂收割',count('bonus')],['成功救援',count('assessed')]])}
+    ${perf ? counters([['不同命中人數',perf.unique],['技能傷害占比',share],
+      ['步行距離',perf.walked],['閃現距離',perf.blinked]]) +
+      `<small>實際 HP 傷害 ${perf.damage}　技能 ${perf.skill}（含強化普攻，疊加只計一次）</small>` : ''}
     <table><tr><th>計分分級</th><th>得分人數</th><th>危機分數</th><th>收割獎勵</th></tr>
     ${b.levels.map((_,i)=>{
       const a=points.filter(p=>p.level===i);

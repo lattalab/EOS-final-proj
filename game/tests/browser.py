@@ -132,6 +132,8 @@ class Browser(unittest.TestCase):
         p.keyboard.up("Space")
         p.evaluate("channel.close()")
         self.wait("channel.readyState===1 && state.t>=28", 10000)
+        self.wait("state.lastPower===1", 10000)
+        expect(p.locator("#power")).to_contain_text("上次新增 1 輛救護車")
         self.snap("rush")
         self.wait("state.phantom", 140000)
         self.snap("final")
@@ -155,6 +157,11 @@ class Browser(unittest.TestCase):
         expect(p.locator("#finale")).to_be_visible()
         self.wait("document.querySelector('#panel').open", 9000)
         expect(p.locator("#panel")).to_contain_text("考核結算")
+        expect(p.locator("#panel")).to_contain_text("不同命中人數")
+        expect(p.locator("#panel")).to_contain_text("技能傷害占比")
+        self.assertTrue(p.evaluate("state.performance.walked>0 && state.performance.skill<=state.performance.damage"))
+        self.assertEqual(p.evaluate("state.performance"), p.evaluate(
+            "JSON.parse(localStorage['reaper.v1.records'])[0].performance"))
         self.snap("result")
         self.click("hospital")
         expect(p.locator("#panel")).to_contain_text("平均資源占用")
@@ -569,6 +576,78 @@ class Browser(unittest.TestCase):
             p.evaluate("JSON.parse(localStorage['reaper.v1.settings']).keys.blink"),
             "KeyE",
         )
+        self.assertFalse(self.errors, self.errors[:3])
+
+    def test_guided_combat(self):
+        p = self.page
+        self.click("training")
+        self.click("tutorial")
+        self.wait("state.mode==='tutorial'")
+
+        def point(x, y=49, move=False):
+            box = p.locator("#floor").bounding_box()
+            pos = box["x"] + box["width"] * x / 100, box["y"] + box["height"] * y / 100
+            if move:
+                p.mouse.click(*pos, button="right")
+            else:
+                p.mouse.move(*pos)
+
+        def swing(x=20):
+            self.wait("state.t>=state.cd.attack")
+            point(x)
+            hits = p.evaluate("state.hits")
+            p.keyboard.press("Space")
+            self.wait(f"state.hits>{hits}")
+
+        def proceed():
+            step = p.evaluate("state.step")
+            self.wait("state.lesson.ready")
+            self.assertEqual(step, p.evaluate("state.step"))
+            self.click("lesson-lessonNext")
+            self.wait(f"state.step==={step+1}" if step < 12 else "state.mode==='practice'")
+
+        point(14, move=True)
+        proceed()
+        swing()
+        proceed()
+        for _ in range(3):
+            swing()
+        proceed()
+        swing()
+        expect(p.locator("#controls")).to_contain_text("×0.9")
+        swing()
+        proceed()
+        swing(12)
+        proceed()
+        p.keyboard.press("q")
+        proceed()
+        p.keyboard.press("w")
+        swing()
+        proceed()
+        point(18,31)
+        p.keyboard.press("e")
+        expect(p.locator("#energy")).to_contain_text("幽冥加速")
+        expect(p.locator("#energy")).to_contain_text("閃現疲勞")
+        proceed()
+        p.keyboard.press("r")
+        swing()
+        proceed()
+        swing()
+        p.keyboard.press("q")
+        p.keyboard.press("w")
+        swing()
+        proceed()
+        p.keyboard.press("r")
+        p.keyboard.press("w")
+        swing()
+        swing()
+        self.wait("!!state.active[2]")
+        self.wait("state.shields[2]>state.t")
+        expect(p.locator("#storybar")).to_contain_text("25 秒")
+        proceed()
+        proceed()
+        point(18, 30, move=True)
+        proceed()
         self.assertFalse(self.errors, self.errors[:3])
 
     def test_story(self):

@@ -1,6 +1,6 @@
-# ER Command: Reaper's Challenge v0.4
+# ER Command: Reaper's Challenge v0.4.1
 
-在自主運作的急診室裡接受三分鐘的單人考核。玩家操作小死神實習生，靠走位、瞄準與技能組合取得分數。遊戲重用 EOS 的 C 排程器、醫院地圖和人物動畫。HP、危機與靈魂收割都是虛構的遊戲機制。
+在自主運作的急診室裡接受三分鐘的單人考核。玩家操作小死神實習生，靠走位、瞄準與技能組合取得分數。遊戲重用 EOS 的 C Scheduler、醫院地圖和人物動畫。HP、危機與靈魂收割都是虛構的遊戲機制。
 
 ## 安裝與啟動
 
@@ -42,20 +42,26 @@ game/.runtime/venv/bin/python -m game.app
 | Space | 近距離單體普攻，金框標示候選目標，長按依伺服器冷卻時間連擊 |
 | Q | 幽冥斬，360° 範圍傷害 |
 | W | 冥界祝福，強化下一次命中 |
-| E | 幽冥閃現，可穿牆瞬移到合法落點並短暫加速 |
+| E | 幽冥閃現，可穿牆瞬移到合法落點，落地加速後短暫疲勞 |
 | R | 死亡領域，八秒內強化普攻 |
 | Esc | 暫停或繼續，正式考核也會同步停止醫院時鐘 |
 
-普攻 CD 0.8 秒，揮空縮至 0.4 秒。Q、W、E、R 的 CD 依序為 4、6、5、30 秒，消耗 15、10、10、40 EP。起始及上限 100 EP，每秒恢復 3。R 可重複使用，領域內普攻 CD 0.4 秒。
+普攻 CD 0.8 秒，揮空縮至 0.4 秒。Q、W、E、R 的 CD 依序為 4、6、5、30 秒，消耗 15、10、10、40 EP。起始及上限 100 EP，每秒恢復 2.5。R 可重複使用，領域內普攻 CD 0.4 秒。
 
 在「遊戲設定」的操作區點選按鍵，再按英文字母、主鍵盤數字或 Space。使用實體位置 `KeyboardEvent.code`，不支援組合鍵、重複綁定或改綁 Esc 與滑鼠。可單獨恢復按鍵，也可重設全部設定。切換視窗、開啟設定或切換模式時會停止連擊。
+
+連續用一般普攻打同一人，傷害從 100% 逐刀降到 90%、80%、70%、60%、50%，最低五成。用一般普攻命中另一人就恢復。揮空、等待、移動都不會重置。Q 和 W、R 強化攻擊保留完整威力，不增減連擊紀錄。試試普攻 → Q → W → 普攻，套用分級與 HP 上限前共 105 傷害。
+
+急救、手術、交接、預留或轉送中的病患也能受到傷害。SOS 評估中、獲救後 25 秒、已收割及已離院者不能攻擊。HP 歸零後若醫院忙碌，最多等 15 秒重試，未成立就回滿 HP，不計分。
+
+E 落地後可立即移動及攻擊。第一秒移速 150%，接著半秒線性降至 75%，再用 1.5 秒恢復正常。最後 30 秒覺醒時基礎速度從醫護的 70% 升至 100%，可穿牆但仍受地圖邊界、EP、冷卻與保護限制。
 
 閃現預設快速施法。開啟一般施法後，先按閃現鍵預覽，再按左鍵確認。此時不會切換追蹤人物。右鍵或 Esc 取消。其他技能按下即施放。點選下方技能按鈕也可施放。
 
 ## 遊戲模式
 
-- **開始考核**先選一種自動發動的權能。開局暖機完成才開始倒數。靠近合法目標，長按普攻可逐刀重新選人。HP 歸零即請求緊急評估，15 秒內未完成可獲得收割獎勵。最後 30 秒解除移動牆壁限制。結束動畫約五秒，結算畫面可切換死神表現與醫院表現。正式局結束後，系統會在本機用同一種子重跑無干擾的醫院。對照完成時會自動更新畫面和歷史成績。若提前離開、重開或模擬失敗，仍可查看單場統計。
-- **冥界訓練場**提供十步引導與不限時假人練習。可跳過教學、調整假人分級、EP、技能 CD與覺醒。權能實測另外啟動獨立醫院，三分鐘後回到假人練習，可提前返回。訓練不保存成績。
+- **開始考核**先選一種自動發動的權能。開局先模擬 80 秒醫院運作，補足 15 名在院病患後才開始倒數。靠近合法目標，長按普攻可逐刀重新選人。HP 歸零即請求緊急評估，任務成立後 15 秒內未完成可獲得收割獎勵。最後 30 秒解除移動牆壁限制。結束動畫約五秒，死神表現顯示命中率、不同命中人數、實際技能傷害占比、技能次數及步行和閃現距離。切換醫院表現可看同種子對照。正式局結束後，系統會在本機用同一種子重跑無干擾的醫院。對照完成時會自動更新畫面和歷史成績。若提前離開、重開或模擬失敗，仍可查看單場統計。
+- **冥界訓練場**提供大王帶領的十三步操作練習與不限時假人練習。完成指定操作後按下一步，可返回、重練或跳過。救援示範使用假人，不占醫院名額。可跳過教學、調整假人分級、EP、技能 CD與覺醒。權能實測另外啟動獨立醫院，三分鐘後回到假人練習，可提前返回。訓練不保存成績。
 - **死神大王的簡報**有八章，台詞及完成條件可在 `game/config/story.json` 修改。預設由玩家逐步前進。點擊下方對話框可立即讀完本句。純等待步驟會在背景推進醫院模擬，到達指定條件後停住。可選章、重播、跳過、切換 1×、2×、4× 或自動播放。上一步及重播會從原情境重新模擬。原始九場展示仍可由 EOS Dashboard 進入。
 - **歷史成績**保存最近 100 局及個人最佳。**遊戲設定**提供改鍵、音效、施法、HUD 和特效選項。成績及設定存在瀏覽器 localStorage，不同瀏覽器、主機名稱或連接埠各自獨立。
 - **關於專題**介紹原始 EOS Scheduler 與遊戲層的分工。
@@ -66,7 +72,7 @@ game/.runtime/venv/bin/python -m game.app
 | --- | --- |
 | 冥界騷動 | 每 40 秒請求最多三次合法 SOS，目標不足時只建立可用的任務 |
 | 命運召喚 | 每 30 秒額外召喚一輛救護車，全局增加 5 輛 |
-| 冥界詛咒 | 每 15 秒向 Scheduler 提前要求最多三位留觀病患巡房，排除已有任務的對象 |
+| 冥界詛咒 | 每十五秒，使最多三位留觀病患提前產生巡房需求，增加護理師的工作量。 |
 
 完整規則與設定檔請見 [GAME_DESIGN.md](GAME_DESIGN.md)。
 
@@ -75,8 +81,8 @@ game/.runtime/venv/bin/python -m game.app
 從 repository 根目錄使用 Docker BuildKit。建置需連網下載 Python 基礎映像、C 編譯器和 Python 套件。遊戲直接依賴列於 `game/requirements.txt`，建置時只複製必要的 Core 原始碼、地圖與遊戲檔案，透過 `game/Dockerfile.dockerignore` 限制建置內容。
 
 ```bash
-docker build -f game/Dockerfile -t er-reaper:v0.4 .
-docker run --rm -d --name er-reaper --read-only --cap-drop=ALL --security-opt=no-new-privileges -p 127.0.0.1:8765:8765 er-reaper:v0.4
+docker build -f game/Dockerfile -t er-reaper:v0.4.1 .
+docker run --rm -d --name er-reaper --read-only --cap-drop=ALL --security-opt=no-new-privileges -p 127.0.0.1:8765:8765 er-reaper:v0.4.1
 curl --fail http://127.0.0.1:8765/healthz
 docker stop -t 20 er-reaper
 ```
@@ -90,7 +96,7 @@ docker stop -t 20 er-reaper
 1. 在 Environment 核對 `GAME_PUBLIC_ORIGIN`。已填入正確的公開 HTTPS 網址即可保留。未設定時使用 Render 提供的 `RENDER_EXTERNAL_URL`，只接受確切的 HTTPS 子網域 `*.onrender.com`，不接受設定值帶萬用字元。自訂網域需明確填入 `GAME_PUBLIC_ORIGIN`，不要附帶路徑或查詢參數。僅允許該公開來源及本機，不開放所有 Host。
 2. 保留平台提供的 `PORT`。容器在 `0.0.0.0` 監聽該埠，未指定時為 8765。Core 永遠只監聽容器內回送位址。公開網站自動使用同源 WSS。
 3. 如果關閉 Auto-Deploy，在服務的 Deploys 頁面選 **Manual Deploy → Deploy latest commit**。等待狀態變為 Live，核對 Git Commit。部署會中止現有考核，瀏覽器需重新整理。
-4. 使用 Dashboard 實際顯示的網址檢查 `/healthz`，再開首頁，確認 HTML 的 `application-version` 為 `0.4`。試開訓練、重整頁面、回主選單，確認連線與操作。
+4. 使用 Dashboard 實際顯示的網址檢查 `/healthz`，再開首頁，確認 HTML 的 `application-version` 為 `0.4.1`。試開訓練、重整頁面、回主選單，確認連線與操作。
 
 [Render Free](https://render.com/docs/free) 在 15 分鐘沒有入站流量後休眠，冷啟動需等待。每個 workspace 每月共用 750 小時。[Free Web Service](https://render.com/docs/compute-plans) 配置 0.1 CPU、512 MB。流量取決於 workspace 方案，請在 Dashboard 查看 [outbound bandwidth](https://render.com/docs/outbound-bandwidth) 使用量。不要用定時請求阻止休眠。資源受限時，開場及結算對照可能較慢。
 
@@ -103,7 +109,7 @@ docker stop -t 20 er-reaper
 
 ```bash
 export GAME_PUBLIC_ORIGIN=https://your-assigned-name.trycloudflare.com
-docker run --rm --name er-reaper --read-only --cap-drop=ALL --security-opt=no-new-privileges -e GAME_PUBLIC_ORIGIN -p 127.0.0.1:8765:8765 er-reaper:v0.4
+docker run --rm --name er-reaper --read-only --cap-drop=ALL --security-opt=no-new-privileges -e GAME_PUBLIC_ORIGIN -p 127.0.0.1:8765:8765 er-reaper:v0.4.1
 ```
 
 或在設定同一環境變數後執行 `game/.runtime/venv/bin/python -m game.app`。確認本機啟動訊息顯示的埠與 Tunnel 一致。
@@ -141,7 +147,7 @@ python -m unittest discover -s game/tests -v
 python -m pip install playwright
 python -m playwright install chromium --only-shell
 python -m unittest game.tests.browser -v
-python -m game.tests.population baseline disturb 20 15 30 curse
+python -m game.tests.population balance
 python -m game.tests.profile_round disturb 9
 python -m game.tests.profile_round summon 9
 python -m game.tests.profile_round --render summon

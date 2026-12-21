@@ -352,6 +352,7 @@ function summary() {
       used,
       stats,
       hits,
+      performance: g.performance,
       triggers,
       successes,
       power: chosen,
@@ -446,7 +447,7 @@ function exam() {
   open('實習生考核　·　180 秒', quote(dialogue.opening) +
     '<div class="phases"><b>0 – 150 秒　走廊追擊</b><b>最後 30 秒　幻影覺醒</b></div>' +
     '<p class="keys">' + actions.map(a => '<kbd>' + controlLabel(a) + '</kbd> ' + names[a] + ' ' + b[a].cd + 's').join('　') + '</p><p>' +
-  help() + '</p><p>金色準星是預計目標。' + (useTouch(prefs.mode) ? '出刀鎖定最近一人，離開圓圈就會落空。' : '出刀後方向鎖定，目標仍可移動。') + '灰色護盾表示交接、轉送、急救、手術或評估等保護狀態。候急救時若無保護仍可攻擊。</p>' +
+  help() + '</p><p>金色準星是預計目標。' + (useTouch(prefs.mode) ? '出刀鎖定最近一人，離開圓圈就會落空。' : '出刀後方向鎖定，目標仍可移動。') + '轉送、急救、手術也可攻擊。SOS 評估中、獲救後 25 秒與已收割者受到保護。連砍同一人每刀降一成，最低五成。換人命中恢復，技能不受影響。</p>' +
     '<h3>選擇一項冥界權能　<small>自動發動 · 不消耗 EP</small></h3><div class="powers">' +
     Object.entries(b.powers).map(([id, spec]) => `<button data-do="power-${id}" ${spec.enabled?'':'disabled'} aria-pressed="${power===id}">
     ${art(id)}<b>${spec.label}</b><small>${spec.enabled?'每 '+spec.interval+' 秒':'尚未支援'}</small>
@@ -683,9 +684,12 @@ function hud() {
   const passive = b.powers[g.power];
   const next = Math.ceil(g.powerAt - g.t);
   const caption = g.powerAt >= b.round ? '本局已發動 ' + g.triggers + ' 次' : next + 's';
-  setText($('#timer-power'), passive ? passive.label + ' ' + caption : '');
+  const previous = g.lastPower == null ? '' : '上次新增 ' + g.lastPower +
+    ({curse:' 項巡房',summon:' 輛救護車',disturb:' 次 SOS'}[g.power] || '');
+  setText($('#timer-power'), passive ? passive.label + ' ' + caption +
+    (previous && g.t < g.powerAt - passive.interval + 3 ? ' · +' + g.lastPower : '') : '');
   html('#power', passive ?
-    `<div class="power ${next<=3?'ready':''}">${art(g.power)} <span>${passive.label}<br><small>${g.t<g.powerAt-passive.interval+2&&g.triggers?'已發動 · ':''}${caption}</small></span></div>` :
+    `<div class="power ${next<=3?'ready':''}">${art(g.power)} <span>${passive.label}<br><small>${g.t<g.powerAt-passive.interval+2&&g.triggers?'已發動 · ':''}${caption}${previous ? '<br>'+previous : ''}</small></span></div>` :
     '');
   html('#score', g.chapter ? `<b>大王的簡報</b>　0${g.chapter} / 08` :
     `<b>${g.score.toString().padStart(4,'0')}</b>　${g.rank.join(' · ')}`);
@@ -707,7 +711,7 @@ function hud() {
   if (g.mode === 'exam' && prefs.tips) {
     const regions = {};
     for (const [id, target] of Object.entries(g.targets)) {
-      if (target.protected || g.active[id] || g.shields[id] > g.t || target.scored) continue;
+      if (target.protected || g.deferred.includes(Number(id)) || g.active[id] || g.shields[id] > g.t || target.scored) continue;
       const [x, y] = target.pos;
       const area = y < 42 ? (x < 24 ? '' : x < 78 ? '診間' : '急救區') :
         y <= 56 ? '走廊' : x < 24 ? '入口' : x < 39 ? '檢傷區' : x >= 56 ? '留觀區' : '';
@@ -717,7 +721,7 @@ function hud() {
     html('#context', options ? '<small>候診區外 · 可觸發危機</small><p>' + options + '</p>' : '');
   }
   html('#details', (p ?
-      `<p>${p.code} · ${patientStatus[p.status]} · 原 L${p.initial_level||0}${g.targets[p.id]?' · HP '+(b.hp-(g.damage[p.id]||0))+'<br>'+(g.active[p.id]?'SOS '+Math.ceil(g.active[p.id][1]-g.t)+'s':g.shields[p.id]>g.t?'保護 '+Math.ceil(g.shields[p.id]-g.t)+'s':g.targets[p.id].protected):''}</p>` :
+      `<p>${p.code} · ${patientStatus[p.status]} · 原 L${p.initial_level||0}${g.targets[p.id]?' · HP '+(b.hp-(g.damage[p.id]||0))+'<br>'+(g.active[p.id]?'SOS '+Math.ceil(g.active[p.id][1]-g.t)+'s':g.shields[p.id]>g.t?'保護 '+Math.ceil(g.shields[p.id]-g.t)+'s':g.deferred.includes(p.id)?'等待交接':g.targets[p.id].protected):''}</p>` :
       '') +
     (load && prefs.detail ?
       `<small>負載 ${load.score.toFixed(1)}%　候診 ${load.queue} 人</small><p>${Object.entries(load.resources).map(([k,v])=>({nurses:'護理',rooms:'診間',er:'急救',beds:'病床',trolleys:'推床'}[k]+' '+v.used+'/'+v.enabled)).join('　')}</p>` :
@@ -739,9 +743,11 @@ function hud() {
     }));
   }
   if (g.chapter) return;
+  const elapsed = b.blink.duration - (g.buff.blink - g.t);
+  const speed = !g.buff.blink ? '' : elapsed < 4/3 ? '幽冥加速' : '閃現疲勞';
   html('#energy',
-    `<b>${Math.floor(g.ep)} / ${b.energy} EP</b><progress max="${b.energy}" value="${g.ep}"></progress>
-    <small>${Object.entries(g.buff).map(([k,v])=>(names[k]||{discount:'共鳴',speed:'加速'}[k])+' '+(v-g.t).toFixed(1)+'s').join(' · ')||'每秒 +'+b.regen+' EP'}</small>`
+    `<b>${Math.floor(g.ep)} / ${b.energy} EP</b>${g.touch && speed ? '<br>'+speed : ''}<progress max="${b.energy}" value="${g.ep}"></progress>
+    <small>${Object.entries(g.buff).map(([k,v])=>(k==='blink'?speed:names[k]||{discount:'共鳴',speed:'加速'}[k])+' '+(v-g.t).toFixed(1)+'s').join(' · ')||'每秒 +'+b.regen+' EP'}</small>`
     );
   for (const el of $('#abilities').children) {
     const a = el.dataset.do.slice(6),
@@ -760,11 +766,13 @@ function hud() {
       g.t - t < .75 && ['hit','miss','protected'].includes(k));
     const result = !feedback ? '' : feedback[2] === 'hit' ? 'HIT −' + feedback[4] :
       (feedback[2] === 'miss' ? 'MISS · ' : '保護 · ') + feedback[4];
-    const label = target ? (g.locked ? '鎖定 ' : '▼ ') + target.code : '範圍內無目標';
+    const label = target ? (g.locked ? '鎖定 ' : '▼ ') + target.code +
+      (g.decay < 1 ? ' ×' + g.decay : '') : '範圍內無目標';
     const blink = !input.destination ? '拖曳瞄準' : g.canBlink ? '放開閃現' : '無法閃現';
     setText(controls, input.casting ? blink + '\n拉回取消' : label + (result ? '\n' + result : ''));
   } else {
-    setText(controls, input.casting ? '閃現 · 左鍵確認 / 右鍵取消' : prefs.tips ? help() : '');
+    const decay = g.decay < 1 ? key('attack') + ' 揮刀 · 連擊傷害 ×' + g.decay + ' · 換人命中可恢復' : '';
+    setText(controls, input.casting ? '閃現 · 左鍵確認 / 右鍵取消' : decay || (prefs.tips ? help() : ''));
   }
 }
 
