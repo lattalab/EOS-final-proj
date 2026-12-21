@@ -214,6 +214,48 @@ class Browser(unittest.TestCase):
         phone.close()
         self.assertFalse(self.errors, self.errors[:3])
 
+    def test_harvest_on_map(self):
+        """Replay real Core frames through the client, including the trolley rider."""
+        from game.adapter.hospital import Hospital, board
+        from game.core.engine import Engine
+
+        h = Hospital()
+        self.addCleanup(h.close)
+        game = Engine("exam", 43, h, power=None)
+        game.advance(4.75)
+        patient = next(p for p in h.state["patients"] if p["status"] == "surgery")
+        code = patient["code"]
+        self.assertTrue(game.hit(patient["id"], 150))
+        # Replay owns the timeline. Mouse movement must not solicit an unrelated
+        # menu frame from the launcher's idle session.
+        self.page.evaluate("() => { channel.send = () => {}; }")
+
+        def show(at):
+            game.advance(at)
+            packet = dict(game.snapshot(), board=board(h.state), id="harvest")
+            self.page.evaluate("""packet => channel.dispatchEvent(
+                new MessageEvent('message', {data: JSON.stringify(packet)}))""", packet)
+
+        actor = self.page.locator(f'[data-case-actor="{code}"]:visible')
+        show(19.75)
+        self.assertEqual(game.outcomes[0][2], "bonus")
+        expect(actor).to_have_count(1)
+        actor.click()
+        expect(self.page.locator("#unfollow")).to_contain_text(code)
+        show(20)
+        expect(self.page.locator("#details")).to_contain_text("已收割 · 醫療照常進行")
+        expect(self.page.locator("#details")).not_to_contain_text("HP 100")
+        self.click("overview")
+        show(36)
+        expect(actor).to_have_attribute("data-rider", code)
+        show(45)
+        expect(actor).to_have_count(1)
+        expect(actor).to_have_attribute("data-stage", "recovery")
+        show(157)
+        self.assertIn(patient["id"], game.director.metrics.discharged)
+        expect(actor).to_have_count(0)
+        self.assertFalse(self.errors, self.errors[:3])
+
     def test_hospital_report_handles_missing_samples_and_zero_baselines(self):
         results = self.page.evaluate("""async () => {
           const {hospitalPage} = await import('/ui/report.js');
@@ -699,7 +741,14 @@ class Browser(unittest.TestCase):
         p = self.page
         p.set_viewport_size({"width": 1280, "height": 720})
         self.click("brief")
+        self.click("chapter-3")
+        self.wait("state.chapter===3 && state.brief.ready")
+        self.click("next")
+        self.wait("document.querySelector('#viewport').classList.contains('case-zoom')")
+        self.click("brief")
         self.click("chapter-1")
+        self.wait("state.chapter===1 && !document.querySelector('#floor').style.transform")
+        expect(p.locator("#unfollow")).to_be_hidden()
         for i in range(1, 9):
             self.wait(f"state.chapter==={i} && state.brief.index===0 && state.brief.ready")
             self.assertEqual(p.evaluate("board.presentation.stage"), i)

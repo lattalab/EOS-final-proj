@@ -738,8 +738,18 @@ function hud() {
     const options = Object.entries(regions).map(([k,n]) => k + ' ' + n).join('　');
     html('#context', options ? '<small>候診區外 · 可觸發危機</small><p>' + options + '</p>' : '');
   }
+  const target = p && g.targets[p.id];
+  let combat = '';
+  if (target?.harvested) {
+    combat = '<br>已收割 · 醫療照常進行';
+  } else if (target) {
+    const status = g.active[p.id] ? 'SOS ' + Math.ceil(g.active[p.id][1] - g.t) + 's' :
+      g.shields[p.id] > g.t ? '保護 ' + Math.ceil(g.shields[p.id] - g.t) + 's' :
+      g.deferred.includes(p.id) ? '等待交接' : target.protected;
+    combat = ' · HP ' + (b.hp - (g.damage[p.id] || 0)) + '<br>' + status;
+  }
   html('#details', (p ?
-      `<p>${p.code} · ${patientStatus[p.status]} · 原 L${p.initial_level||0}${g.targets[p.id]?' · HP '+(b.hp-(g.damage[p.id]||0))+'<br>'+(g.active[p.id]?'SOS '+Math.ceil(g.active[p.id][1]-g.t)+'s':g.shields[p.id]>g.t?'保護 '+Math.ceil(g.shields[p.id]-g.t)+'s':g.deferred.includes(p.id)?'等待交接':g.targets[p.id].protected):''}</p>` :
+      `<p>${p.code} · ${patientStatus[p.status]} · 原 L${p.initial_level||0}${combat}</p>` :
       '') +
     (load && prefs.detail ?
       `<small>負載 ${load.score.toFixed(1)}%　候診 ${load.queue} 人</small><p>${Object.entries(load.resources).map(([k,v])=>({nurses:'護理',rooms:'診間',er:'急救',beds:'病床',trolleys:'推床'}[k]+' '+v.used+'/'+v.enabled)).join('　')}</p>` :

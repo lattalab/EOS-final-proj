@@ -255,6 +255,74 @@ class CoreIntegration(unittest.TestCase):
                 finally:
                     h.close()
 
+    def test_harvest_keeps_care_until_real_discharge(self):
+        for initial, at, procedure, ward in (
+            ("surgery", 4.75, "surgery", "recovery"),
+            ("moving_er", 33.5, "resuscitating", "bed"),
+        ):
+            with self.subTest(initial=initial):
+                h = Hospital()
+                self.addCleanup(h.close)
+                g = Engine("exam", 43, h, power=None)
+                g.advance(at)
+                patient = next(p for p in h.state["patients"] if p["status"] == initial)
+                i = patient["id"]
+                self.assertTrue(g.hit(i, 150))
+                aid, deadline = g.active[i]
+                g.advance(deadline)
+                self.assertEqual(g.outcomes, [[i, aid, "bonus", deadline]])
+                self.assertTrue(any(t["id"] == aid and t["status"] != "done" for t in h.state["tasks"]))
+                score = g.score
+                stages = []
+                doctor = transfer = None
+                returned = False
+                while g.t < 179.75:
+                    state = h.state
+                    active = [t for t in state["tasks"] if t["patient_id"] == i and t["status"] != "done"]
+                    rooms = [r for r in state["resources"] if r.get("patient_id") == i]
+                    beds = [r for r in state["beds"] if r["patient_id"] == i]
+                    carts = [r for r in state["trolleys"] if r["patient_id"] == i]
+                    visible = next((p for p in board(state)["patients"] if p["id"] == i), None)
+                    if not visible:
+                        self.assertIn(i, g.director.metrics.discharged)
+                        self.assertNotIn(i, g.targets)
+                        self.assertFalse(active or rooms or beds or carts)
+                        break
+                    self.assertEqual(g.protection(i), "已收割")
+                    self.assertTrue(g.targets[i]["harvested"])
+                    self.assertFalse(g.hit(i, 150))
+                    status = visible["status"]
+                    if not stages or status != stages[-1]:
+                        stages.append(status)
+                    if status == procedure:
+                        room, = rooms
+                        doctor = room["doctor"]
+                        self.assertTrue(doctor and room["nurse"])
+                        self.assertTrue(any(t["nurse"] == room["nurse"] and t["kind"] == "support" for t in active))
+                    if status == "moving_bed" and transfer is None:
+                        self.assertFalse(rooms)
+                        self.assertTrue(any(m["id"] == doctor and m["duty"] == "idle" for m in state["staff"]))
+                        self.assertTrue(beds)
+                        cart, = carts
+                        self.assertEqual(cart["status"], "transporting")
+                        transfer = cart["task_id"]
+                        self.assertTrue(any(t["id"] == transfer and t["nurse"] for t in active))
+                    if status == ward:
+                        self.assertEqual(beds[0]["location"], visible["location"])
+                        self.assertFalse(rooms)
+                        if not carts and not any(t["id"] == transfer for t in active):
+                            returned = True
+                    g.advance(g.t + .25)
+                else:
+                    self.fail("Harvested patient never discharged")
+                self.assertIsNotNone(transfer)
+                self.assertTrue(returned)
+                self.assertLess(stages.index(procedure), stages.index("moving_bed"))
+                self.assertLess(stages.index("moving_bed"), stages.index(ward))
+                self.assertEqual(g.score, score)
+                self.assertEqual(len(g.outcomes), 1)
+                h.close()
+
     def test_real_assessment_and_original_level(self):
         h = Hospital()
         self.addCleanup(h.close)

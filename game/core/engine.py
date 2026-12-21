@@ -10,6 +10,7 @@ from game.core.scenario import STORY, Director, S
 B = config("balance")
 DIALOGUE = config("dialogue")
 SKILLS = ("sweep", "empower", "blink", "zone")
+HARVESTED = {"protected": "已收割", "harvested": True}
 TOOLS = {
     "infinite": False,
     "instant": False,
@@ -131,9 +132,11 @@ class Engine:
                 "pos": geo.patient_position(p, s),
                 "level": level,
                 "code": p["code"],
-                "protected": "已收割" if self.points.get(i, {}).get("bonus") else protection(p),
+                "protected": protection(p),
                 "scored": i in self.points,
             }
+            if self.points.get(i, {}).get("bonus"):
+                self.targets[i].update(HARVESTED)
         for i, (task_id, deadline) in list(self.active.items()):
             task = tasks.get(task_id)
             if i not in self.targets:
@@ -197,6 +200,9 @@ class Engine:
         value = B["levels"][record["level"]][0 if kind == "base" else 1]
         record[kind] = value
         target["scored"] = True
+        if kind == "bonus":
+            # Keep the hospital actor and its care intact, including this tick.
+            target.update(HARVESTED)
         self.score += value
         self.fx("score", target["pos"], value)
         label = "危機" if kind == "base" else "靈魂收割"
@@ -206,7 +212,7 @@ class Engine:
         if i not in self.targets:
             return "已離場"
         if self.points.get(i, {}).get("bonus"):
-            return "已收割"
+            return HARVESTED["protected"]
         if i in self.deferred:
             return "等待交接"
         if reason := self.targets[i]["protected"]:

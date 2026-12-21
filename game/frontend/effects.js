@@ -169,6 +169,10 @@ export function overlay(floor) {
       else sector(g.pos, g.aim, range, b.attack.arc, '#bdabef');
     }
     for (const [i, target] of Object.entries(g.targets)) {
+      if (target.harvested) {
+        text(target.pos, target.protected, '#d6c1f4', 53);
+        continue;
+      }
       const hp = Math.max(0, b.hp - (g.damage[i] || 0));
       const [x, y] = xy(target.pos);
       const waiting = g.deferred.includes(Number(i));
